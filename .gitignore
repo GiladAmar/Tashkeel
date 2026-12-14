@@ -11,7 +11,8 @@ node_modules
 tests/fixtures/*
 !tests/fixtures/regression-page.html
 
-# Arabic model build scratch (venv, Shakkala clone, converted model copy)
-arabic_model_build
+# Arabic model build: the Shakkala clone and venv are not kept (see arabic_model_build/README.md)
+arabic_model_build/Shakkala/
+arabic_model_build/.venv/
 # CATT PyTorch weights from the other prototype (unused by the tfjs/Shakkala path)
 models

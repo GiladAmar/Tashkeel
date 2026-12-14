@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body>
+  <!-- Hidden document that hosts tfjs + the model for the context-menu flow.
+       Service workers can't run WebGL, so inference lives here. -->
+  <script src="lib/tf-core.min.js"></script>
+  <script src="lib/tf-backend-cpu.min.js"></script>
+  <script src="lib/tf-backend-webgl.min.js"></script>
+  <script src="lib/tf-layers.min.js"></script>
+  <script src="shakkala.js"></script>
+  <script src="offscreen.js"></script>
+</body>
+</html>

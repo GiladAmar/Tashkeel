@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Tashkeel — Arabic Diacritizer",
+  "version": "1.0.0",
+  "description": "Adds Arabic diacritics (tashkeel) to text in place, on-device, using the Shakkala model via TensorFlow.js.",
+  "action": {
+    "default_title": "Add tashkeel (click to diacritize selection or whole page)"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "contextMenus",
+    "offscreen",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}
