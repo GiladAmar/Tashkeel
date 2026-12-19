@@ -13,7 +13,7 @@ Setup (outside this repo):
     pip install onnxruntime numpy
 
 Usage:
-    python eval/candidates/predict_rababa.py --model PATH/diacritization_model_arabic.onnx
+    python dev/candidates/predict_rababa.py --model PATH/diacritization_model_arabic.onnx
 
 Writes eval/predictions/rababa_cbhg/<set>.txt.
 """
@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 
-EVAL_DIR = Path(__file__).resolve().parent.parent
+EVAL_DIR = Path(__file__).resolve().parents[2] / "eval"
 SETS = ["learner_msa", "wikinews_test", "catt_test"]
 STRIP_RE = re.compile("[\u064b-\u0652\u0670\u0640]")
 

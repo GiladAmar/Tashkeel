@@ -6,8 +6,8 @@
 // actually get from each candidate.
 
 import {loadCattModel, predictClasses as tfjsPredict} from './legacy/catt_tfjs.mjs';
-import {diacritize_batch as cattBatch} from '../text_encoding.mjs';
-import {loadCattOrt, argmaxRows} from '../catt_ort.mjs';
+import {diacritize_batch as cattBatch} from '../../text_encoding.mjs';
+import {loadCattOrt, argmaxRows} from '../../catt_ort.mjs';
 
 /**
  * @typedef {object} Engine

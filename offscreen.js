@@ -1,7 +1,7 @@
 // Inference host: an offscreen document that owns the CATT model.
 //
 // Why not the service worker (where v1.2 ran tfjs)? Measured in Chromium
-// (bench/README.md), ONNX Runtime Web on 4 wasm threads diacritizes a page
+// (dev/bench/README.md), ONNX Runtime Web on 4 wasm threads diacritizes a page
 // ~2x faster than on one thread, and threads need Workers + SharedArrayBuffer:
 // service workers have neither, while an extension page that is
 // cross-origin isolated (manifest COOP/COEP) has both. An offscreen document

@@ -2,7 +2,7 @@
 //
 // The model is CATT's own released ONNX graph (encoder + 18-way classifier
 // merged into one file, weights dynamically quantised to int8; built by
-// scripts/build_onnx_model.py). Measured in Chromium (bench/README.md), this
+// scripts/build_onnx_model.py). Measured in Chromium (dev/bench/README.md), this
 // runs the same predictions as the tfjs port ~2.8x faster single-threaded
 // and ~6x faster on 4 wasm threads.
 //

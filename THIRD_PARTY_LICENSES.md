@@ -31,16 +31,16 @@ offscreen document's script).
   `ort/LICENSE-onnxruntime.txt` (source: `licenses/LICENSE-onnxruntime.txt`).
 
 Versions 1.0–1.2 ran on TensorFlow.js (Apache-2.0), which is no longer
-shipped; it is only a development dependency of the benchmark in `bench/`.
+shipped; it is only a development dependency of the benchmark in `dev/bench/`.
 
 ## Shakkala — previous model (no longer shipped)
 
 Versions up to 1.1 shipped the **Shakkala** model (MIT, Copyright (c) 2017
 Shakkala Project / Ahmad Barqawi, https://github.com/Barqawiz/Shakkala). Its
-conversion tooling is kept in `arabic_model_build/` for reference, and its
+conversion tooling is kept in `dev/shakkala_build/` for reference, and its
 predictions remain in `eval/predictions/shakkala/` as the accuracy baseline.
 
-Shakkala's license, for the files kept in `arabic_model_build/`:
+Shakkala's license, for the files kept in `dev/shakkala_build/`:
 
 ```
 MIT License

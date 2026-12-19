@@ -5,7 +5,7 @@ sentence cache (a lookup table of its training sentences). Both modes are
 scored, since the cache can only help on text it has memorised.
 
 Setup:  pip install torch arabic-diacritizer
-Usage:  python eval/candidates/predict_arabic_diacritizer.py [--no-cache]
+Usage:  python dev/candidates/predict_arabic_diacritizer.py [--no-cache]
 
 Writes eval/predictions/arabic_diacritizer[_nocache]/<set>.txt.
 """
@@ -18,7 +18,7 @@ from pathlib import Path
 
 from diacritize import Diacritizer  # type: ignore
 
-EVAL_DIR = Path(__file__).resolve().parent.parent
+EVAL_DIR = Path(__file__).resolve().parents[2] / "eval"
 SETS = ["learner_msa", "wikinews_test", "catt_test"]
 STRIP_RE = re.compile("[\u064b-\u0652\u0670\u0640]")
 

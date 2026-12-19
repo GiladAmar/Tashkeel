@@ -36,7 +36,7 @@ computes the same function with fused kernels; the build script refuses to
 write output unless (1) a NumPy forward pass using the named weights matches
 the released model and (2) the fused fp32 graph matches that NumPy pass (max
 |logit diff| ~1e-5, identical argmax). On 4 wasm threads it is ~30% faster
-than the released graph (`bench/README.md`); single-threaded it is the same.
+than the released graph (`dev/bench/README.md`); single-threaded it is the same.
 
 Dynamic int8 quantization picks one activation scale per MatMul input, i.e.
 per batch, so a text's marks can differ slightly depending on what else is in
@@ -71,7 +71,7 @@ after 5 idle minutes, releasing its memory; reloading takes ~0.5 s.
   positional table allows 1024, but cost per token grows with row length;
   window 400 vs 200 measured 19.5% vs 19.9% WikiNews WER for ~12% more time
   on long paragraphs. See the comment on `MAX_INPUT`.
-- Speed: see `bench/README.md` (about 3,000+ characters/second on 4 threads
+- Speed: see `dev/bench/README.md` (about 3,000+ characters/second on 4 threads
   of a CI-class CPU).
 
 ## Output classes

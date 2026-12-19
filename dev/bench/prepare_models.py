@@ -1,6 +1,6 @@
-"""Prepare every candidate model for the browser benchmark (bench/run_bench.mjs).
+"""Prepare every candidate model for the browser benchmark (dev/bench/run_bench.mjs).
 
-Writes into bench/models/ (git-ignored):
+Writes into dev/bench/models/ (git-ignored):
   catt_eo.onnx          CATT encoder-only, released encoder + head merged, fp32
   catt_eo_int8.onnx     same, dynamic int8 (onnxruntime.quantization)
   catt_fused.onnx       CATT rebuilt with fused kernels (scripts/build_onnx_model.py)
@@ -13,7 +13,7 @@ Writes into bench/models/ (git-ignored):
   shakkala/             the v1.1 Shakkala tfjs-layers model, from git history
 
 Usage (Python 3.10+, pip install onnx onnxruntime numpy):
-    python bench/prepare_models.py [--cache DIR]
+    python dev/bench/prepare_models.py [--cache DIR]
 --cache: a directory that already holds the downloads (eo/encoder.onnx,
 eo/decoder.onnx, cbhg_0.1.onnx), to skip fetching them again.
 """
@@ -34,8 +34,8 @@ import onnxruntime as ort
 from onnx import compose
 from onnxruntime.quantization import QuantType, quantize_dynamic
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "bench" / "models"
+ROOT = Path(__file__).resolve().parents[2]  # repo root
+OUT = ROOT / "dev" / "bench" / "models"
 CATT_EO_URL = "https://github.com/abjadai/catt/releases/download/v2/eo_model_onnx.zip"
 RABABA_URL = "https://github.com/secryst/rababa-models/releases/download/0.1/diacritization_model_arabic.onnx"
 SHAKKALA_COMMIT = "36b6085"  # last commit that shipped Shakkala

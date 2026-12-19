@@ -1,7 +1,8 @@
 # Accuracy benchmark
 
 How often does the extension put the wrong tashkeel on a word? This directory
-measures that for the shipped model (Shakkala) and for candidate replacements,
+measures that for the shipped model (CATT since v1.2) and for the candidates
+it was chosen from,
 using the same pipeline and the same scorer for all of them.
 
 It was set up after a 2★ store review showed several wrong vowels on a simple
@@ -9,7 +10,7 @@ learner sentence (مرحباً، اسمي أحمد…). That review was right: o
 text, Shakkala gets **about 1 word in 3 wrong**.
 
 ```bash
-npm run eval                        # Shakkala (as shipped) + score everything
+npm run eval                        # the shipped model + score everything
 node eval/run_eval.mjs --score-only # just re-score existing predictions
 npm test                            # includes tests/eval_metrics.test.mjs
 ```
@@ -26,28 +27,31 @@ ending, the hardest part). DER is the same per letter.
 
 | model | WER | WER lenient | WER no-CE | DER | size in the extension |
 |---|---:|---:|---:|---:|---:|
-| **CATT encoder-only, int8** | **13.2%** | **13.2%** | **5.3%** | **3.5%** | ~21 MB |
-| CATT encoder-only, fp32 | 14.1% | 14.1% | 5.7% | 3.7% | 78 MB |
+| **Extension v1.2 (CATT-EO fused int8, ONNX Runtime Web)** | **13.7%** | **13.7%** | **5.3%** | **3.7%** | 19 MB |
+| CATT encoder-only, int8 (reference onnxruntime) | 13.2% | 13.2% | 5.3% | 3.5% | ~21 MB |
+| CATT encoder-only, fp32 (reference onnxruntime) | 14.1% | 14.1% | 5.7% | 3.7% | 78 MB |
 | CATT encoder-decoder | 16.7% | 16.7% | 6.2% | 5.0% | 93 MB, autoregressive |
 | Rababa CBHG | 31.3% | 18.1% | 23.8% | 9.0% | 60 MB |
-| Shakkala (shipped) | 30.0% | 30.0% | 15.4% | 9.0% | 5 MB (fp16) |
+| Shakkala (v1.1) | 30.0% | 30.0% | 15.4% | 9.0% | 5 MB (fp16) |
 
 ### WikiNews: MSA news, 400 lines, 16,216 words
 
 | model | WER | WER lenient | WER no-CE | DER |
 |---|---:|---:|---:|---:|
-| **CATT encoder-only, int8** | **22.7%** | **22.0%** | **13.0%** | **6.9%** |
-| CATT encoder-only, fp32 | 22.8% | 22.1% | 13.0% | 6.9% |
+| **Extension v1.2 (CATT-EO fused int8, window 400)** | **20.7%** | **20.0%** | **10.7%** | **5.8%** |
+| CATT encoder-only, int8 (reference) | 22.7% | 22.0% | 13.0% | 6.9% |
+| CATT encoder-only, fp32 (reference) | 22.8% | 22.1% | 13.0% | 6.9% |
 | CATT encoder-decoder (authors' published output) | 20.1% | 19.6% | 11.0% | 7.3% |
-| Shakkala (shipped) | 37.8% | 37.4% | 24.8% | 12.3% |
+| Shakkala (v1.1) | 37.8% | 37.4% | 24.8% | 12.3% |
 | Rababa CBHG | 39.8% | 26.6% | 30.1% | 12.0% |
 
 ### CATT benchmark: MSA, 743 lines, 11,236 words
 
 | model | WER | WER lenient | WER no-CE | DER |
 |---|---:|---:|---:|---:|
-| **CATT encoder-only (fp32 and int8 identical)** | **35.5%** | **34.9%** | **29.4%** | **10.6%** |
-| Shakkala (shipped) | 50.8% | 50.4% | 40.4% | 16.5% |
+| **Extension v1.2** | **35.5%** | **34.9%** | **29.3%** | **10.6%** |
+| CATT encoder-only, reference (fp32 and int8 identical) | 35.5% | 34.9% | 29.4% | 10.6% |
+| Shakkala (v1.1) | 50.8% | 50.4% | 40.4% | 16.5% |
 | Rababa CBHG | 53.4% | 42.4% | 45.5% | 17.2% |
 
 All of these are high because this reference is only partly diacritized: about
@@ -104,7 +108,7 @@ forgives the second case.
   on ONNX Runtime Web's wasm engine, as the extension does) through its real
   `diacritize_batch` / `chunkSegments` path into `predictions/extension/`,
   then scores every `predictions/<model>/` directory.
-- `candidates/predict_catt.py` and `candidates/predict_rababa.py`: run the
+- `../dev/candidates/predict_*.py`: run the
   candidate models from their released ONNX exports with onnxruntime. The
   setup steps are in each file's docstring. Their weights and source are not
   vendored here; only their prediction files are committed, so the tables can
@@ -119,6 +123,12 @@ windows). So the harness reproduces the reference runs.
 published output scores 2% WER on it, which looks like memorisation. The
 learner set is new, which is why it counts most here.
 
+The extension scores better than the reference run on WikiNews (20.7% vs
+22.8%). The likely reason (not isolated): CATT's reference inference chops
+the last column off each padded batch, so the longest row in every batch
+loses its `<EOS>`, while the extension gives every row one; its 400-character
+windows also differ from the reference script's 1000-character ones.
+
 ## Port into the extension (done, v1.2)
 
 CATT-EO ships as a fused int8 ONNX graph on ONNX Runtime Web
@@ -130,4 +140,4 @@ in `text_encoding.mjs` and documented in `../docs/CATT_MODEL.md`:
   Shakkala pipeline did, cost 17.2% vs 13.7%.
 
 Speed, memory and the runtime choice are measured separately, in real
-Chromium, by `../bench/` (`npm run bench`).
+Chromium, by `../dev/bench/` (`npm run bench`).

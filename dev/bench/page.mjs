@@ -12,7 +12,7 @@
 //   accuracy WER on the learner set + a WikiNews slice, scored like eval/
 
 import {cattTfjs, cattOrt, rababaOrt, shakkalaTfjs} from './engines.mjs';
-import {scoreCorpus, stripForInput} from '../eval/metrics.mjs';
+import {scoreCorpus, stripForInput} from '../../eval/metrics.mjs';
 
 /** @param {number[]} xs @param {number} q quantile in [0,1] */
 function quantile(xs, q) {

@@ -13,8 +13,8 @@ Setup (outside this repo):
     pip install onnxruntime numpy tqdm
 
 Usage:
-    python eval/candidates/predict_catt.py --catt-repo PATH --model-dir PATH/eo --kind eo
-    python eval/candidates/predict_catt.py --catt-repo PATH --model-dir PATH/ed --kind ed
+    python dev/candidates/predict_catt.py --catt-repo PATH --model-dir PATH/eo --kind eo
+    python dev/candidates/predict_catt.py --catt-repo PATH --model-dir PATH/ed --kind ed
 
 Writes eval/predictions/catt_<kind>/<set>.txt (or --name), one output line per
 input line. An int8 encoder (onnxruntime.quantization.quantize_dynamic) can be
@@ -28,7 +28,7 @@ import sys
 import time
 from pathlib import Path
 
-EVAL_DIR = Path(__file__).resolve().parent.parent
+EVAL_DIR = Path(__file__).resolve().parents[2] / "eval"
 SETS = ["learner_msa", "wikinews_test", "catt_test"]
 # Same marks eval/metrics.mjs strips to build the undiacritized input.
 STRIP_RE = re.compile("[\u064b-\u0652\u0670\u0640]")

@@ -48,7 +48,7 @@ const MARKS = [
 
 // CATT's positional table covers 1024 positions, but the cost per token
 // grows with row length (attention). Measured in Chromium on the shipped
-// runtime (ONNX Runtime Web, int8, 4 threads; bench/README.md), window:
+// runtime (ONNX Runtime Web, int8, 4 threads; dev/bench/README.md), window:
 // WikiNews WER, whole-page time: 400: 19.5%, 4.8s · 200: 19.9%, 4.3s ·
 // 128: 20.9%, 5.6s. 400 buys back accuracy for ~12% more time on long
 // paragraphs; text shorter than a window (most selections) is unaffected.

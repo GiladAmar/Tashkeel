@@ -7,7 +7,7 @@
 //    eval/predictions/extension/<set>.txt. (predictions/shakkala/ holds the
 //    output of the previous engine, kept as the baseline.)
 // 2. Scores every eval/predictions/<model>/<set>.txt against the gold set
-//    (candidate models' predictions are produced by eval/candidates/*.py),
+//    (candidate models' predictions are produced by dev/candidates/*.py),
 //    prints a table and writes eval/results.json.
 //
 // Usage:

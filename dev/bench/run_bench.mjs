@@ -3,9 +3,9 @@
 // diacritized text out), with accuracy checked on every configuration.
 //
 // Usage:
-//   node bench/run_bench.mjs [--configs name,name] [--reps 30]
+//   node dev/bench/run_bench.mjs [--configs name,name] [--reps 30]
 //   ORT_MODEL_DIR=/path/with/merged/onnx  (served at /ortm/; see
-//   bench/merge_catt_onnx.py) CHROME=/path/to/chrome
+//   dev/bench/prepare_models.py) CHROME=/path/to/chrome
 //
 // Each configuration runs in a fresh browser (cold start, HTTP cache off).
 // Peak memory and CPU time are sampled from /proc over every Chromium
@@ -18,8 +18,8 @@ import {join, dirname, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import puppeteer from 'puppeteer';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ORT_DIR = process.env.ORT_MODEL_DIR || join(root, 'bench', 'models');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..'); // repo root
+const ORT_DIR = process.env.ORT_MODEL_DIR || join(root, 'dev', 'bench', 'models');
 const CHROME = process.env.CHROME || process.env.PUPPETEER_EXECUTABLE_PATH;
 /** Per-configuration time limit (a software-emulated GPU path can crawl). */
 const TIMEOUT_MS = Number(process.env.BENCH_TIMEOUT_MS || 600_000);
@@ -134,7 +134,7 @@ async function runOne(name, cfg, base, reps) {
         page.on('response', r => { if (r.status() >= 400) process.stderr.write(`\n  [${r.status()}] ${r.url()}\n`); });
         page.on('pageerror', e => process.stderr.write(`\n  [page error] ${String(e).split('\n')[0]}\n`));
         page.on('console', m => { if (m.text().startsWith('[bench]')) process.stderr.write(` ${m.text().slice(8)};`); else if (m.type() === 'error' && !m.text().includes('404')) process.stderr.write(`\n  [console] ${m.text().slice(0, 200)}\n`); });
-        await page.goto(`${base}/bench/blank.html`);
+        await page.goto(`${base}/dev/bench/blank.html`);
         const before = await usage(pid);
         let peak = before.rss, done = false;
         const sampler = (async () => {
@@ -146,7 +146,7 @@ async function runOne(name, cfg, base, reps) {
         let result;
         try {
             const hash = encodeURIComponent(JSON.stringify({...cfg, reps}));
-            await page.goto(`${base}/bench/index.html#${hash}`);
+            await page.goto(`${base}/dev/bench/index.html#${hash}`);
             await page.waitForFunction('window.__benchResult', {timeout: TIMEOUT_MS, polling: 200});
             result = await page.evaluate('window.__benchResult');
         } finally {
@@ -166,9 +166,9 @@ async function main() {
         : args.includes('--all') ? Object.keys(CONFIGS) : DEFAULT_CONFIGS;
     const reps = args.includes('--reps') ? Number(args[args.indexOf('--reps') + 1]) : 30;
 
-    const bundleDir = join(root, 'bench', '.dist');
+    const bundleDir = join(root, 'dev', 'bench', '.dist');
     await build({
-        entryPoints: [join(root, 'bench', 'page.mjs')], bundle: true, format: 'esm',
+        entryPoints: [join(root, 'dev', 'bench', 'page.mjs')], bundle: true, format: 'esm',
         splitting: true, outdir: bundleDir, logLevel: 'error',
     });
     const server = await serve(bundleDir);
@@ -184,7 +184,7 @@ async function main() {
         results.push(r);
     }
     server.close();
-    await writeFile(join(root, 'bench', 'results.json'), JSON.stringify(results, null, 2));
+    await writeFile(join(root, 'dev', 'bench', 'results.json'), JSON.stringify(results, null, 2));
 
     const f = (x, d = 0) => (x === undefined ? '-' : x.toFixed(d));
     console.log('| config | backend | init ms | first ms | short p50/p95 ms | para p50/p95 ms | page ms (chars/s) | RSS growth MB | CPU s | WER learner | WER wiki |');

@@ -12,7 +12,7 @@
   itself are in `eval/README.md` (`npm run eval`).
 - **Much faster.** The model now runs on ONNX Runtime's WebAssembly engine,
   with several CPU threads, in a dedicated background page. Measured in Chrome
-  (`bench/README.md`): a short selection takes ~15–25 ms instead of ~0.8 s,
+  (`dev/bench/README.md`): a short selection takes ~15–25 ms instead of ~0.8 s,
   and a long news page ~4–5 s instead of ~37 s. The first lines of a page
   appear within moments of the click.
 - Still entirely on your device and offline. The model inside the extension

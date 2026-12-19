@@ -22,13 +22,13 @@ licensing.
 
 Versions up to 1.1 used Shakkala. CATT gets about half as many words wrong
 (`eval/README.md`), and in this runtime it is also faster: a page that took
-Shakkala ~37 s takes ~4 s (`bench/README.md`).
+Shakkala ~37 s takes ~4 s (`dev/bench/README.md`).
 
 ### Benchmarks
 
 - `npm run eval` — accuracy of the shipped model on three test sets.
 - `npm run bench` — speed, memory and accuracy of each candidate model and
-  runtime in real Chromium (setup in `bench/README.md`).
+  runtime in real Chromium (setup in `dev/bench/README.md`).
 
 ## Local setup
 
