@@ -36,3 +36,4 @@ https://webkul.com/blog/how-to-install-the-unpacked-extension-in-chrome/
 - `npm test` — unit tests (encoding, the real model, quantizer, manifest, jsdom real-page pipeline).
 - `npm run fixtures` — download live Arabic news homepages as optional real-page fixtures.
 - `npm run test:e2e` — end-to-end tests in headless Chrome with the built extension.
+- `npm run eval` — accuracy benchmark (word/diacritic error rates) for the shipped model and candidate replacements; see `eval/README.md`.
