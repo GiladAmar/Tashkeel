@@ -7,18 +7,42 @@ import {chunkSegments} from './text_encoding.mjs';
 
 const OFFSCREEN_URL = 'offscreen.html';
 
-/** Create the offscreen document unless it exists (concurrent-call safe). */
+// Lifecycle state of the model host, shared by every request:
+//   creating  pending createDocument (callers wait for it, so nobody messages
+//             a document whose listener is not registered yet)
+//   closing   pending closeDocument after an idle request (callers wait for
+//             it, then create a fresh document)
+//   inflight  requests sent and not yet answered (an idle request that races
+//             with one of them is ignored)
 let creating = null;
-async function ensureOffscreen() {
-    const url = chrome.runtime.getURL(OFFSCREEN_URL);
+let closing = null;
+let inflight = 0;
+
+/** @returns {Promise<boolean>} whether the offscreen document exists */
+async function hasOffscreen() {
+    // chrome.runtime.getContexts exists from Chrome 116; on 109-115 fall
+    // back to creating and treating "already exists" as yes (see below).
+    if (!chrome.runtime.getContexts) return false;
     const existing = await chrome.runtime.getContexts({
-        contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url]});
-    if (existing.length > 0) return;
+        contextTypes: ['OFFSCREEN_DOCUMENT'],
+        documentUrls: [chrome.runtime.getURL(OFFSCREEN_URL)],
+    });
+    return existing.length > 0;
+}
+
+/** Create the offscreen document unless it exists (concurrent-call safe). */
+async function ensureOffscreen() {
+    if (closing) await closing;
+    if (creating) { await creating; return; }
+    if (await hasOffscreen()) return;
     if (!creating) {
         creating = chrome.offscreen.createDocument({
             url: OFFSCREEN_URL,
             reasons: ['WORKERS'],
             justification: 'Runs the on-device diacritization model with WebAssembly threads.',
+        }).catch((e) => {
+            // Chrome < 116 path: the document already existed.
+            if (!/single offscreen document/i.test(String((e && e.message) || e))) throw e;
         }).finally(() => { creating = null; });
     }
     await creating;
@@ -30,10 +54,15 @@ async function ensureOffscreen() {
  * @returns {Promise<any>} the host's response (throws on {ok: false})
  */
 async function askOffscreen(msg) {
-    await ensureOffscreen();
-    const res = await chrome.runtime.sendMessage({target: 'offscreen', ...msg});
-    if (!res || !res.ok) throw new Error((res && res.error) || 'model host did not answer');
-    return res;
+    inflight++;
+    try {
+        await ensureOffscreen();
+        const res = await chrome.runtime.sendMessage({target: 'offscreen', ...msg});
+        if (!res || !res.ok) throw new Error((res && res.error) || 'model host did not answer');
+        return res;
+    } finally {
+        inflight--;
+    }
 }
 
 // Lazy + memoized: the service worker wakes for plenty of model-free work
@@ -62,11 +91,15 @@ function getModel() {
 globalThis.__tashkeelEnsureModel = () => getModel().then(() => true, () => false);
 
 // The host asks to be closed after a few idle minutes, releasing its memory.
+// Ignored while any request is in flight: the host's idle timer and a new
+// click can race, and closing then would drop that request.
 chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.target === 'background' && msg.type === 'offscreen-idle') {
-        modelPromise = null;
-        chrome.offscreen.closeDocument().catch(() => {});
-    }
+    if (!msg || msg.target !== 'background' || msg.type !== 'offscreen-idle') return;
+    if (inflight > 0 || creating || closing) return;
+    modelPromise = null;
+    closing = chrome.offscreen.closeDocument()
+        .catch(() => { /* already gone */ })
+        .finally(() => { closing = null; });
 });
 
 // Probe every frame for a live selection (in the DOM or inside a focused

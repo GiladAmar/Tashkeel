@@ -14,7 +14,7 @@
 import {build} from 'esbuild';
 import http from 'node:http';
 import {readFile, readdir, writeFile} from 'node:fs/promises';
-import {join, dirname, extname} from 'node:path';
+import {join, dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import puppeteer from 'puppeteer';
 
@@ -67,9 +67,12 @@ const MIME = {'.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/java
 function serve(bundleDir) {
     const server = http.createServer(async (req, res) => {
         const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-        const file = path.startsWith('/ortm/') ? join(ORT_DIR, path.slice(6))
-            : path.startsWith('/bench-dist/') ? join(bundleDir, path.slice(12))
-            : join(root, path);
+        const [base, rel] = path.startsWith('/ortm/') ? [ORT_DIR, path.slice(6)]
+            : path.startsWith('/bench-dist/') ? [bundleDir, path.slice(12)]
+            : [root, path];
+        const file = resolve(base, '.' + (rel.startsWith('/') ? rel : '/' + rel));
+        // decoded %2F can smuggle '..' past URL normalisation: stay inside base
+        if (file !== base && !file.startsWith(base + sep)) { res.writeHead(403); res.end(); return; }
         try {
             const body = await readFile(file);
             res.writeHead(200, {

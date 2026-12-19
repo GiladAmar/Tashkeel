@@ -18,6 +18,21 @@ const REF_OUT = 'مَرْحَبًا، اسْمِي أَحْمَدُ. أَنَا 
 const SPACE = 3;
 
 describe('tokenize', () => {
+    test('in-word non-letters (tatweel, superscript alef, ZWNJ) do not split the word', () => {
+        const ids = t => tokenize(Array.from(t)).ids;
+        assert.deepEqual(ids('الكتـاب'), ids('الكتاب'));
+        assert.deepEqual(ids('هٰذا'), ids('هذا'));
+        assert.deepEqual(ids('كتا\u200Cب'), ids('كتاب'));
+        assert.ok(!ids('الكتـاب').includes(SPACE));
+    });
+
+    test('decomposed hamza/madda compose with their letter; the mark goes after the combining char', () => {
+        const nfd = 'ا\u0654حمد'; // NFD of أحمد
+        const {ids, pos} = tokenize(Array.from(nfd));
+        assert.deepEqual(ids, tokenize(Array.from('أحمد')).ids);
+        assert.equal(pos[0], 1, 'mark slot is after U+0654, not between alef and hamza');
+    });
+
     test('letters map to ids, any non-letter run is one space', () => {
         const chars = Array.from('أنا، من  مصر!');
         const {ids, pos} = tokenize(chars);
@@ -177,6 +192,15 @@ describe('end-to-end with the real model', () => {
         const text = 'ارتفع العدد إلى 1,234 شخصا (بنسبة 5%)';
         const out = await diacritize(model, text);
         assert.equal(remove_tashkeel(out), text);
+    });
+
+    test('in-word non-letters round-trip and do not change the marks', async () => {
+        const plain = await diacritize(model, 'قرأت الكتاب');
+        const kashida = await diacritize(model, 'قرأت الكتـاب');
+        assert.equal(remove_tashkeel(kashida), 'قرأت الكتـاب');
+        assert.equal(kashida.replace('ـ', ''), plain);
+        const nfd = await diacritize(model, 'اسمي ا\u0654حمد');
+        assert.equal(remove_tashkeel(nfd), 'اسمي ا\u0654حمد');
     });
 
     test('repeated calls give identical results (no state leaks between runs)', async () => {

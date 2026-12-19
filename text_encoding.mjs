@@ -78,25 +78,44 @@ function remove_tashkeel(text) {
     return text.replace(TASHKEEL_RE, '');
 }
 
+// Characters that sit INSIDE a word without being a letter CATT knows:
+// tatweel (kashida), superscript alef, zero-width (non-)joiners, and Arabic
+// combining annotation marks. They are skipped (no token, kept verbatim in
+// the output) instead of acting as a word break, so 'الكتـاب' or 'هٰذا' reach
+// the model as one word, as CATT's own text cleaning would give it.
+const IN_WORD_RE = /[\u0640\u0670\u200C\u200D\u0610-\u061A\u0656-\u065F\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED]/;
+// Decomposed hamza/madda (maddah above, hamza above, hamza below), e.g. NFD
+// text: combined with the preceding letter into the precomposed letter the
+// model knows (ا + U+0654 -> أ); the mark then goes after the combining char.
+const COMBINING_HAMZA_RE = /[\u0653-\u0655]/;
+
 /**
  * Map text onto CATT's token stream.
  * @param {string[]} chars  The text's code points.
  * @returns {{ids: number[], pos: number[]}}  Token ids, and for each token the
- *   index in `chars` of the letter it came from (-1 for a word-break space).
+ *   index in `chars` after which its mark goes (-1 for a word-break space).
  */
 function tokenize(chars) {
     const ids = [], pos = [];
+    const last = () => ids.length - 1;
     for (let i = 0; i < chars.length; i++) {
-        const id = LETTER_ID.get(chars[i]);
+        const ch = chars[i];
+        const id = LETTER_ID.get(ch);
         if (id !== undefined) {
             ids.push(id);
             pos.push(i);
-        } else if (ids.length && ids[ids.length - 1] !== SPACE_ID) {
-            ids.push(SPACE_ID); // any non-letter run is one word break
+        } else if (COMBINING_HAMZA_RE.test(ch) && ids.length && ids[last()] !== SPACE_ID) {
+            const composed = LETTER_ID.get((chars[pos[last()]] + ch).normalize('NFC'));
+            if (composed !== undefined) ids[last()] = composed;
+            pos[last()] = i; // the vowel mark follows the combining char
+        } else if (IN_WORD_RE.test(ch) && ids.length && ids[last()] !== SPACE_ID) {
+            continue; // inside a word: neither a token nor a break
+        } else if (ids.length && ids[last()] !== SPACE_ID) {
+            ids.push(SPACE_ID); // any other non-letter run is one word break
             pos.push(-1);
         }
     }
-    if (ids.length && ids[ids.length - 1] === SPACE_ID) { ids.pop(); pos.pop(); }
+    if (ids.length && ids[last()] === SPACE_ID) { ids.pop(); pos.pop(); }
     return {ids, pos};
 }
 
