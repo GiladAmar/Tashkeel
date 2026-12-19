@@ -64,6 +64,11 @@ const WEAK = [
     {text: 'كتب الطالب الدرس في الدفتر', i: 4, gold: 'الدَّفْتَرِ', why: 'after a preposition: genitive (model: الدَّفْتَرَ)'},
     {text: 'رفع الجندي العلم فوق المبنى', i: 2, gold: 'الْعَلَمَ', why: 'homograph: flag, not knowledge (model: الْعِلْمَ)'},
     {text: 'رأيت المعلمين في الساحة', i: 0, gold: 'رَأَيْتُ', why: 'first person past (model: رَأَيْت)'},
+    // Words v1.1 (Shakkala) got right and v1.2 gets wrong. The released CATT
+    // weights make these same errors, so they are not caused by the port.
+    {text: 'مرحبا، اسمي أحمد', i: 1, gold: 'اسْمِي', why: 'v1.1 regression: after a greeting (model: اسْمَي)'},
+    {text: 'المطعم مغلق يوم الأحد', i: 1, gold: 'مُغْلَقٌ', why: 'v1.1 regression: indefinite predicate (model: مُغْلَقُ)'},
+    {text: 'أنا متعب قليلا اليوم', i: 1, gold: 'مُتْعَبٌ', why: 'v1.1 regression: "tired", not "tiring" (model: مُتْعِبٌ)'},
 ];
 
 /** Learner-benchmark WER ceiling. v1.2 measures 13.7%; dynamic int8 moves it by ~±1 point. */

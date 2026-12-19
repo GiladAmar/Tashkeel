@@ -141,3 +141,18 @@ in `text_encoding.mjs` and documented in `../docs/CATT_MODEL.md`:
 
 Speed, memory and the runtime choice are measured separately, in real
 Chromium, by `../dev/bench/` (`npm run bench`).
+
+## Word-level changes from v1.1 to v1.2
+
+`node dev/compare_words.mjs` compares each word of Shakkala (v1.1) and the extension (v1.2) against gold, scored leniently:
+
+| Set | Words | Fixed by v1.2 | Broken by v1.2 |
+|---|---:|---:|---:|
+| learner_msa | 227 | 47 (20.7%) | 10 (4.4%) |
+| wikinews_test | 16,987 | 3,642 (21.4%) | 819 (4.8%) |
+
+Some of the WikiNews "broken" words are spelling conventions, not wrong readings:
+- a linking vowel before al-, such as مِنَ or عَنِ where gold has مِنْ;
+- a missing fatha on أ inside ال.
+
+The real regressions are case endings on predicates, for example مُغْلَقُ for مُغْلَقٌ. The learner-set ones, including اسْمَي after a greeting, are listed as known errors in `tests/diacritization_accuracy.test.mjs`. The released CATT weights make the same mistakes, so the port did not cause them.
