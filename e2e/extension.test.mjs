@@ -2,7 +2,7 @@
 // opens locally served snapshots of real news homepages, simulates Ctrl+A,
 // invokes the extension exactly like the toolbar click does, then inspects
 // the FINAL page HTML: every Arabic-bearing element type must have received
-// tashkeel. Reports the active tfjs backend and end-to-end timing.
+// tashkeel. Reports the model runtime (threads) and end-to-end timing.
 //
 // Prereqs: `npm run build` (dist/) and `npm run fixtures` (page snapshots).
 // Run with: npm run test:e2e
@@ -160,13 +160,18 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         if (server) server.close();
     });
 
-    test('service worker initializes the wasm backend and loads the model', async () => {
+    test('offscreen model host loads the model on threaded wasm', async () => {
+        const t0 = Date.now();
         const ready = await sw.evaluate(() => globalThis.__tashkeelEnsureModel());
         assert.equal(ready, true, 'model must load and warm up');
         const backend = await sw.evaluate(() => globalThis.__tashkeelBackend);
-        console.log(`# backend in real Chrome service worker: ${backend}`);
-        assert.equal(backend, 'wasm',
-            'wasm must initialize in the MV3 service worker (regression: Worker is not defined)');
+        console.log(`# model runtime in real Chrome: ${backend}, ready in ${Date.now() - t0}ms`);
+        assert.match(backend, /^ort-wasm x\d+$/);
+        // Threads need a cross-origin isolated offscreen document; x1 here
+        // would mean the COOP/COEP manifest keys stopped taking effect.
+        // (CI runners with <= 3 cores legitimately get 1 thread.)
+        const cores = await sw.evaluate(() => navigator.hardwareConcurrency);
+        if (cores >= 4) assert.notEqual(backend, 'ort-wasm x1', 'expected wasm threads in the offscreen document');
     });
 
     for (const fixture of FIXTURES) {

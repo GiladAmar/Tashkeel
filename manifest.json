@@ -13,7 +13,8 @@
   "permissions": [
     "activeTab",
     "contextMenus",
-    "scripting"
+    "scripting",
+    "offscreen"
   ],
   "commands": {
     "add-tashkeel": {
@@ -36,5 +37,11 @@
     "32": "/images/alif_32.png",
     "48": "/images/alif_48.png",
     "128": "/images/alif_128.png"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
   }
 }

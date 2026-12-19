@@ -32,3 +32,13 @@ used briefly to detect whether the user has an active text selection so the
 extension knows whether to act on the selection or the whole page. All
 diacritization runs locally, on-device; no page content is collected or sent
 anywhere.
+
+offscreen
+---------
+Tashkeel uses the offscreen permission to create one hidden extension page
+that runs its diacritization model. The model runs there rather than in the
+service worker because only a page can use WebAssembly threads, which make
+diacritizing a whole page several times faster. The offscreen page loads only
+the extension's own files, never displays anything, has no access to any
+website, and is closed again after a few minutes without use. All processing
+stays local, on-device; nothing is collected or sent anywhere.

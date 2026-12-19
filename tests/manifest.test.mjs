@@ -31,8 +31,15 @@ describe('manifest', () => {
     });
 
     test('permissions stay minimal', () => {
+        // offscreen: the model runs in an offscreen document (offscreen.js),
+        // which gets wasm threads; it adds no install-time warning.
         assert.deepEqual([...manifest.permissions].sort(),
-            ['activeTab', 'contextMenus', 'scripting']);
+            ['activeTab', 'contextMenus', 'offscreen', 'scripting']);
+    });
+
+    test('extension pages are cross-origin isolated (wasm threads need SharedArrayBuffer)', () => {
+        assert.equal(manifest.cross_origin_embedder_policy?.value, 'require-corp');
+        assert.equal(manifest.cross_origin_opener_policy?.value, 'same-origin');
     });
 
     test('keyboard command is declared', () => {

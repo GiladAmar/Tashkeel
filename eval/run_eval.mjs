@@ -43,13 +43,9 @@ async function readLines(path) {
 
 /** Load the model the extension ships and run every set through it. */
 async function predictExtension() {
-    const tf = await import('@tensorflow/tfjs-core');
-    await import('@tensorflow/tfjs-backend-wasm');
     const {loadModelFromDisk} = await import('../scripts/model_loader.mjs');
     const {diacritize_batch, chunkSegments} = await import('../text_encoding.mjs');
 
-    if (!await tf.setBackend('wasm')) throw new Error('wasm backend unavailable');
-    await tf.ready();
     const model = await loadModelFromDisk(join(repoRoot, 'model'));
 
     const outDir = join(evalDir, 'predictions', 'extension');
@@ -57,11 +53,11 @@ async function predictExtension() {
     for (const set of Object.keys(SETS)) {
         const inputs = (await readLines(join(evalDir, 'data', `${set}.txt`))).map(stripForInput);
         const t0 = performance.now();
-        // Same chunking + batching the background service worker uses.
+        // Same chunking + batching the extension uses.
         const out = [];
         const segments = inputs.map((text, id) => ({id, text}));
         for (const chunk of chunkSegments(segments)) {
-            const results = await diacritize_batch(tf, model, chunk.map(s => s.text));
+            const results = await diacritize_batch(model, chunk.map(s => s.text));
             out.push(...results);
         }
         await writeFile(join(outDir, `${set}.txt`), out.join('\n') + '\n');

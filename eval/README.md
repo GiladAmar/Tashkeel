@@ -100,9 +100,10 @@ forgives the second case.
   before or after the vowel counts as the same. Words are aligned on their bare
   letters, so a model that drops punctuation (CATT and Rababa both do) is
   scored fairly. Any reference word a model loses counts as wrong.
-- `run_eval.mjs`: runs the extension's shipped model (float16, as
-  `npm run build` packages it) through its real `diacritize_batch` /
-  `chunkSegments` path, then scores every `predictions/<model>/` directory.
+- `run_eval.mjs`: runs the extension's shipped model (`model/catt_eo_int8.onnx`
+  on ONNX Runtime Web's wasm engine, as the extension does) through its real
+  `diacritize_batch` / `chunkSegments` path into `predictions/extension/`,
+  then scores every `predictions/<model>/` directory.
 - `candidates/predict_catt.py` and `candidates/predict_rababa.py`: run the
   candidate models from their released ONNX exports with onnxruntime. The
   setup steps are in each file's docstring. Their weights and source are not
@@ -118,9 +119,15 @@ windows). So the harness reproduces the reference runs.
 published output scores 2% WER on it, which looks like memorisation. The
 learner set is new, which is why it counts most here.
 
-## Next step
+## Port into the extension (done, v1.2)
 
-Port CATT-EO (int8) into the extension, either with onnxruntime-web or by
-converting it to tfjs, behind the same `diacritize_batch` interface. Then
-re-run this benchmark through the extension's own code path, and check
-service-worker memory and first-run latency before switching the default.
+CATT-EO ships as a fused int8 ONNX graph on ONNX Runtime Web
+(`predictions/extension/`). Two things the port surfaced, both now handled
+in `text_encoding.mjs` and documented in `../docs/CATT_MODEL.md`:
+
+- every row must end with `<EOS>` (without it: 15.4% vs 13.7% learner WER);
+- one text piece per row; packing several segments into a row, as the
+  Shakkala pipeline did, cost 17.2% vs 13.7%.
+
+Speed, memory and the runtime choice are measured separately, in real
+Chromium, by `../bench/` (`npm run bench`).

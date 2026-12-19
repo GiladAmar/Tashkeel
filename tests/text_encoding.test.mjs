@@ -2,10 +2,6 @@ import {test, describe, before} from 'node:test';
 import assert from 'node:assert/strict';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import * as tf from '@tensorflow/tfjs-core';
-// wasm backend: same numerics as in the extension, much faster than cpu
-import '@tensorflow/tfjs-backend-wasm';
-import '@tensorflow/tfjs-backend-cpu';
 import {loadModelFromDisk} from '../scripts/model_loader.mjs';
 import {MAX_INPUT, remove_tashkeel, tokenize, split_windows, diacritize, diacritize_batch, LETTER_ID} from '../text_encoding.mjs';
 
@@ -18,9 +14,6 @@ const TASHKEEL = /[ً-ْ]/;
 const REF_IN = 'مرحبا، اسمي أحمد. أنا من مصر. عمري خمس وعشرون سنة. أدرس اللغة العربية. أحب القراءة جدا';
 const REF_OUT = 'مَرْحَبًا، اسْمِي أَحْمَدُ. أَنَا مِنْ مِصْرَ. عُمْرِي خَمْسٌ وَعِشْرُونَ سَنَةً. أَدْرُسُ اللُّغَةَ الْعَرَبِيَّةَ. أُحِبُّ الْقِرَاءَةَ جِدًّا';
 
-assert.ok(await tf.setBackend('wasm'), 'wasm backend must initialize — tests must not silently fall back to cpu');
-await tf.ready();
-assert.equal(tf.getBackend(), 'wasm');
 
 const SPACE = 3;
 
@@ -111,7 +104,7 @@ describe('end-to-end with the real model', () => {
     });
 
     test('vocalizes the store-review sentence exactly right', async () => {
-        const out = await diacritize(tf, model, REF_IN);
+        const out = await diacritize(model, REF_IN);
         assert.equal(out, REF_OUT);
     });
 
@@ -122,7 +115,7 @@ describe('end-to-end with the real model', () => {
             'فاز الفريق بثلاثة أهداف في مباراة الأمس',
         ];
         for (const text of samples) {
-            const out = await diacritize(tf, model, text);
+            const out = await diacritize(model, text);
             assert.ok(TASHKEEL.test(out), 'output should contain tashkeel marks');
             assert.equal(remove_tashkeel(out), text, 'stripping the marks restores the input');
         }
@@ -131,7 +124,7 @@ describe('end-to-end with the real model', () => {
     test('a paragraph longer than one window round-trips (windowing)', async () => {
         const text = Array(15).fill('الطقس اليوم حار وجاف في معظم مناطق البلاد').join(' ');
         assert.ok(text.length > MAX_INPUT, 'sanity: this must exceed one window');
-        const out = await diacritize(tf, model, text);
+        const out = await diacritize(model, text);
         assert.equal(remove_tashkeel(out), text);
         assert.ok(TASHKEEL.test(out));
     });
@@ -143,7 +136,7 @@ describe('end-to-end with the real model', () => {
             'ا'.repeat(400),
             'عنوان رئيسي: شيء ما حدث صباح اليوم.',
         ].join(' ');
-        const out = await diacritize(tf, model, blob);
+        const out = await diacritize(model, blob);
         assert.equal(remove_tashkeel(out), remove_tashkeel(blob));
     });
 
@@ -153,7 +146,7 @@ describe('end-to-end with the real model', () => {
             'عنوان رئيسي: شيء ما حدث اليوم.',
             'فقرة أخرى بنص عربي عادي تماما.',
         ];
-        const batched = await diacritize_batch(tf, model, texts);
+        const batched = await diacritize_batch(model, texts);
         assert.equal(batched.length, texts.length);
         for (let i = 0; i < texts.length; i++) {
             assert.equal(remove_tashkeel(batched[i]), texts[i], `segment ${i} must round-trip exactly`);
@@ -163,34 +156,33 @@ describe('end-to-end with the real model', () => {
 
     test('one huge segment (paste-page case) round-trips exactly', async () => {
         const text = Array(400).fill('هم جزء من جهود الجمعية الوطنية لحماية الطبيعة').join(' ');
-        const out = await diacritize(tf, model, text);
+        const out = await diacritize(model, text);
         assert.equal(remove_tashkeel(out), text);
         assert.ok(TASHKEEL.test(out));
     });
 
     test('characters are preserved exactly, including newlines and tabs', async () => {
         const text = 'السطر الأول\nالسطر الثاني\tالنهاية';
-        const out = await diacritize(tf, model, text);
+        const out = await diacritize(model, text);
         assert.equal(remove_tashkeel(out), text);
     });
 
     test('Latin-only text is returned unchanged', async () => {
         const latin = ('lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(20)).trim();
-        const out = await diacritize(tf, model, latin);
+        const out = await diacritize(model, latin);
         assert.equal(out, latin);
     });
 
     test('digits and punctuation pass through verbatim', async () => {
         const text = 'ارتفع العدد إلى 1,234 شخصا (بنسبة 5%)';
-        const out = await diacritize(tf, model, text);
+        const out = await diacritize(model, text);
         assert.equal(remove_tashkeel(out), text);
     });
 
-    test('no tensor leaks across calls', async () => {
-        await diacritize(tf, model, 'اختبار الذاكرة الأول');
-        const before = tf.memory().numTensors;
-        await diacritize_batch(tf, model, ['اختبار الذاكرة الثاني', 'وواحد آخر']);
-        assert.equal(tf.memory().numTensors, before);
+    test('repeated calls give identical results (no state leaks between runs)', async () => {
+        const first = await diacritize(model, 'اختبار الذاكرة الأول');
+        await diacritize_batch(model, ['اختبار الذاكرة الثاني', 'وواحد آخر']);
+        assert.equal(await diacritize(model, 'اختبار الذاكرة الأول'), first);
     });
 });
 

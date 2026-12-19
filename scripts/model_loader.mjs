@@ -1,19 +1,22 @@
-// Load the extension's CATT model from disk in Node (tests, benchmarks, eval).
+// Load the extension's CATT model from disk in Node (tests, eval), on the
+// same runtime the extension uses: ONNX Runtime Web's wasm backend.
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import * as tf from '@tensorflow/tfjs-core';
-import {buildCattModel, concatBuffers} from '../catt_model.mjs';
+import * as ort from 'onnxruntime-web/wasm';
+import {loadCattOrt} from '../catt_ort.mjs';
+
+/** File name of the shipped model inside model/. */
+const MODEL_FILE = 'catt_eo_int8.onnx';
 
 /**
- * Read model/weights_manifest.json + its shards and build the model.
- * @param {string} dir  Directory holding weights_manifest.json.
- * @returns {Promise<import('../catt_model.mjs').CattModel>}
+ * Read model/catt_eo_int8.onnx and create a session (single-threaded, like
+ * the extension's fallback path, so results match the shipped numerics).
+ * @param {string} dir directory holding the .onnx file
+ * @returns {Promise<import('../catt_ort.mjs').CattOrtModel>}
  */
 async function loadModelFromDisk(dir) {
-    const manifest = JSON.parse(await readFile(join(dir, 'weights_manifest.json'), 'utf8'));
-    const paths = manifest.weightsManifest.flatMap(g => g.paths);
-    const parts = await Promise.all(paths.map(p => readFile(join(dir, p))));
-    return buildCattModel(tf, manifest, concatBuffers(parts.map(b => new Uint8Array(b))));
+    ort.env.wasm.numThreads = 1;
+    return loadCattOrt(ort, new Uint8Array(await readFile(join(dir, MODEL_FILE))));
 }
 
-export {loadModelFromDisk};
+export {loadModelFromDisk, MODEL_FILE};

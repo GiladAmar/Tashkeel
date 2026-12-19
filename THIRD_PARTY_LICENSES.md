@@ -2,24 +2,36 @@
 
 ## CATT — Arabic diacritization model
 
-The Arabic tashkeel model shipped in `model/` (`weights_manifest.json` + weight
-shards) is the **CATT encoder-only** model (`best_eo_mlm_ns_epoch_193`),
-converted from the ONNX export in CATT's v2 GitHub release to tfjs's weights
-format and quantized to 8 bits per weight by
-`arabic_model_build/catt/convert_catt.py`. The forward pass (`catt_model.mjs`)
-and the character/class tables (`text_encoding.mjs`) re-implement CATT's
-architecture and tokenizer.
+The Arabic tashkeel model shipped in `model/catt_eo_int8.onnx` is the **CATT
+encoder-only** model (`best_eo_mlm_ns_epoch_193`), rebuilt from the ONNX
+export in CATT's v2 GitHub release as a fused ONNX graph with int8 weights by
+`scripts/build_onnx_model.py`. The character/class tables
+(`text_encoding.mjs`) re-implement CATT's tokenizer.
 
 - Project: CATT — Character-based Arabic Tashkeel Transformer
 - Source: https://github.com/abjadai/catt
 - Paper: "CATT: Character-based Arabic Tashkeel Transformer", arXiv:2407.03236 (2024)
 - License: Apache License 2.0 (the repository moved from CC-BY-NC to Apache 2.0;
   the released model weights are distributed under it)
-- Modifications: weights converted from ONNX and quantized (uint8, per tensor);
-  inference re-implemented in TensorFlow.js.
+- Modifications: same weights and function, re-expressed with fused ONNX
+  kernels (verified against the released model), then weights dynamically
+  quantized to int8.
 
 The full Apache 2.0 license text ships next to the model as
 `model/LICENSE-CATT.txt`. See `docs/CATT_MODEL.md` for the model's I/O contract.
+
+## ONNX Runtime Web — inference engine
+
+The model runs on ONNX Runtime's WebAssembly build (`ort/`, from the
+`onnxruntime-web` npm package; the JavaScript API is bundled into the
+offscreen document's script).
+
+- Project: ONNX Runtime, https://github.com/microsoft/onnxruntime
+- License: MIT, Copyright (c) Microsoft Corporation. The full text ships as
+  `ort/LICENSE-onnxruntime.txt` (source: `licenses/LICENSE-onnxruntime.txt`).
+
+Versions 1.0–1.2 ran on TensorFlow.js (Apache-2.0), which is no longer
+shipped; it is only a development dependency of the benchmark in `bench/`.
 
 ## Shakkala — previous model (no longer shipped)
 

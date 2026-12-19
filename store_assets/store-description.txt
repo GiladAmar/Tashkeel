@@ -11,11 +11,11 @@ WAYS TO USE IT
 • Google Docs or Word Online? Pages like these can't be edited by extensions, so Tashkeel includes a paste page: right-click the toolbar icon → "Open paste page", then paste, click, and copy the vocalised text back.
 
 PRIVATE AND FAST
-• Everything runs on your device, using a neural network (TensorFlow.js with a WebAssembly engine). Your text never leaves the browser — no server, no account, no tracking, and it works offline.
-• The extension loads only when you invoke it. It does not run in the background or touch pages you don't use it on.
+• Everything runs on your device, using a neural network (ONNX Runtime with a WebAssembly engine). Your text never leaves the browser — no server, no account, no tracking, and it works offline.
+• The extension loads only when you invoke it, and frees its memory again a few minutes after you stop using it. It does not touch pages you don't use it on.
 • Running it again on the same page (say, after an infinite-scroll site loads more articles) processes only the new text, in a fraction of the time.
 
-Version 1.2 switched to a new, more accurate model: in our tests it gets about half as many words wrong as before, both on everyday learner sentences and on news text. It is not perfect — grammatical case endings (the last vowel of a word) are still the most common mistake — but it performs well on Modern Standard Arabic: textbooks, news, Wikipedia and formal writing.
+Version 1.2 switched to a new, more accurate model: in our tests it gets about half as many words wrong as before, both on everyday learner sentences and on news text — and it is also much faster: a short selection is done in a few hundredths of a second, a whole news page in a few seconds. It is not perfect — grammatical case endings (the last vowel of a word) are still the most common mistake — but it performs well on Modern Standard Arabic: textbooks, news, Wikipedia and formal writing.
 
 KNOWN ISSUES
 • "I don't see the Tashkeel icon in my toolbar" — Chrome sometimes hides newly installed extensions. Click the puzzle-piece icon at the top right and pin Tashkeel to the toolbar.
@@ -24,8 +24,8 @@ KNOWN ISSUES
 ENJOYING IT?
 If Tashkeel helps you, a quick rating or review on the Chrome Web Store makes a real difference — it's the main way other Arabic learners find it. You can open the review page any time: right-click the toolbar icon → "★ Rate Tashkeel on the Web Store". Thank you.
 
-Tashkeel is free, always will be, and open source: github.com/GiladAmar/Tashkeel. If you're curious how a Chrome extension runs a neural network with TensorFlow.js, take a peek.
+Tashkeel is free, always will be, and open source: github.com/GiladAmar/Tashkeel. If you're curious how a Chrome extension runs a neural network in the browser, take a peek.
 
 If it helps you, you can support further development at paypal.me/GiladAmar. If not, no worries.
 
-Credit where it's due: the diacritization model is CATT, the Character-based Arabic Tashkeel Transformer (github.com/abjadai/catt), used under the Apache 2.0 license and converted to run in the browser with TensorFlow.js. Versions up to 1.1 used Shakkala by Ahmad Barqawi (github.com/Barqawiz/Shakkala). Thank you to both projects.
+Credit where it's due: the diacritization model is CATT, the Character-based Arabic Tashkeel Transformer (github.com/abjadai/catt), used under the Apache 2.0 license and run in the browser with ONNX Runtime (MIT). Versions up to 1.1 used Shakkala by Ahmad Barqawi (github.com/Barqawiz/Shakkala). Thank you to both projects.

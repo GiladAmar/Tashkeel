@@ -16,3 +16,7 @@ arabic_model_build/Shakkala/
 arabic_model_build/.venv/
 # CATT PyTorch weights from the other prototype (the extension uses the converted model/)
 models
+bench/models/
+bench/.dist/
+__pycache__/
+bench/results.json

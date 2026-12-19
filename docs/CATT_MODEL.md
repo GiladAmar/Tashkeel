@@ -9,28 +9,48 @@ Shakkala in version 1.2 because it gets about half as many words wrong; see
 
 | file | what |
 |---|---|
-| `weights_manifest.json` | tfjs weights manifest + `config` (d_model 512, 16 heads, 6 layers, max_len 1024, 18 classes) |
-| `group1-shard{1..5}of5.bin` | weights, ~19 MB. 2-D matrices are uint8 (per-tensor affine, dequantized by `tf.io.decodeWeights` at load); biases and LayerNorm vectors are float32 |
+| `catt_eo_int8.onnx` | the model, ~19 MB: fused ONNX graph (opset 17 + `com.microsoft`), MatMul weights dynamically quantized to int8 |
 | `LICENSE-CATT.txt` | Apache 2.0 |
 
-At load time the dequantized weights take ~76 MB of float32 memory in the
-service worker.
+Built by `scripts/build_onnx_model.py` from CATT's released ONNX (download
+instructions in the script). The build is deterministic: rebuilding gives a
+byte-identical file.
 
-## Architecture (`catt_model.mjs`)
+## Graph
 
 ```
-ids [B, T] -> tok_emb (41 x 512) + sinusoidal positions
-           -> 6 x post-norm encoder layer:
-                x = LN(x + W_o · MHA(x W_q, x W_k, x W_v; 16 heads, key pad mask -10000))
-                x = LN(x + W2 · relu(W1 x + b1) + b2)          (LN eps 1e-12, biased var)
-           -> Linear 512 -> 18 -> argmax per position
+ids int32 [B, T]  (0 = <PAD>)
+  -> tok_emb (41 x 512) + sinusoidal positions (computed in-graph for T)
+  -> 6 x post-norm encoder layer:
+       qkv = x · Wqkv (one packed int8 MatMul) -> split
+       x = LayerNorm(x + Wo · MultiHeadAttention(q, k, v; 16 heads,
+                        key-padding mask from ids, fill -10000))
+       x = LayerNorm(x + W2 · relu(W1 x + b1) + b2)      (eps 1e-12)
+  -> Linear 512 -> 18 -> ArgMax
+classes int32 [B, T]  (also output: logits [B, T, 18], unused at runtime)
 ```
 
-Weight names (`l{0..5}.attn.w_{q,k,v,o}`, `l{n}.ffn.{w1,b1,w2,b2}`,
-`l{n}.norm{1,2}.{gamma,beta}`, `tok_emb`, `cls.{w,b}`) are assigned by
-`arabic_model_build/catt/convert_catt.py`. That script refuses to write output
-unless a NumPy re-implementation using the named weights reproduces
-onnxruntime's logits (max |diff| ≈ 1e-5, identical argmax).
+The released export spells attention and LayerNorm out as dozens of small ops
+and takes a `[B,1,T,T]` bool mask built by the caller. The rebuilt graph
+computes the same function with fused kernels; the build script refuses to
+write output unless (1) a NumPy forward pass using the named weights matches
+the released model and (2) the fused fp32 graph matches that NumPy pass (max
+|logit diff| ~1e-5, identical argmax). On 4 wasm threads it is ~30% faster
+than the released graph (`bench/README.md`); single-threaded it is the same.
+
+Dynamic int8 quantization picks one activation scale per MatMul input, i.e.
+per batch, so a text's marks can differ slightly depending on what else is in
+its batch: about ±1 WER point on the 227-word learner set, ±0.2 on WikiNews.
+
+## Runtime
+
+ONNX Runtime Web, wasm backend (`ort/ort-wasm-simd-threaded.{mjs,wasm}`), in
+an **offscreen document** (`offscreen.html` / `offscreen.js`), not the service
+worker: the manifest makes extension pages cross-origin isolated (COOP/COEP),
+so the offscreen document gets SharedArrayBuffer and wasm threads, which a
+service worker cannot have. Threads: half the logical cores, at most 4; 1 if
+isolation is unavailable. The document closes itself (via the service worker)
+after 5 idle minutes, releasing its memory; reloading takes ~0.5 s.
 
 ## Input
 
@@ -47,12 +67,12 @@ onnxruntime's logits (max |diff| ≈ 1e-5, identical argmax).
 - **One text piece per row.** Packing unrelated segments into a shared row
   (as the Shakkala pipeline did) cost about 3.5 WER points (17.2% vs 13.7%). Pieces are instead
   sorted by length and batched under a token budget (`TOKENS_PER_PREDICT`).
-- Windows: at most `MAX_INPUT` = 200 tokens per row, cut at word breaks. The
-  positional table allows 1024, but cost per token grows with row length; on
-  100 WikiNews lines, 400 → 200 tokens cost 0.6 WER points (20.3% → 20.9%) and
-  saved 21% of the time. See the comment on `MAX_INPUT`.
-- Speed (tfjs wasm, one thread, this repo's CI-class CPU): roughly 2.5–4 ms per
-  character, about 2× Shakkala. 93% of the time is matrix multiplication.
+- Windows: at most `MAX_INPUT` = 400 tokens per row, cut at word breaks. The
+  positional table allows 1024, but cost per token grows with row length;
+  window 400 vs 200 measured 19.5% vs 19.9% WikiNews WER for ~12% more time
+  on long paragraphs. See the comment on `MAX_INPUT`.
+- Speed: see `bench/README.md` (about 3,000+ characters/second on 4 threads
+  of a CI-class CPU).
 
 ## Output classes
 

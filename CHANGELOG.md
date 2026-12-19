@@ -2,19 +2,24 @@
 
 ## Version 1.2
 
-**A new, more accurate diacritization model.**
+**A new, more accurate — and faster — diacritization model.**
 
 - Tashkeel now uses **CATT** (Character-based Arabic Tashkeel Transformer)
   instead of Shakkala. On a new benchmark of everyday learner sentences, the
-  share of words with a wrong mark drops from 30% to 14%; on news text
+  share of words with a wrong mark drops from 30% to about 13%; on news text
   (WikiNews) from 38% to about 21%. Common verbs like أُحِبُّ and أَدْرُسُ, which the
   old model often got wrong, now come out right. Details and the benchmark
   itself are in `eval/README.md` (`npm run eval`).
-- Still entirely on your device and offline. The model download inside the
-  extension grows from about 5 MB to about 19 MB.
-- Whole-page runs are a bit under twice as slow as before (the new model
-  does much more work per letter), so the first results are now streamed
-  sooner: the first lines appear within moments of the click.
+- **Much faster.** The model now runs on ONNX Runtime's WebAssembly engine,
+  with several CPU threads, in a dedicated background page. Measured in Chrome
+  (`bench/README.md`): a short selection takes ~15–25 ms instead of ~0.8 s,
+  and a long news page ~4–5 s instead of ~37 s. The first lines of a page
+  appear within moments of the click.
+- Still entirely on your device and offline. The model inside the extension
+  grows from about 5 MB to about 19 MB, plus the 15 MB WebAssembly engine.
+- New permission: **offscreen**, for that background page (no new access to
+  any website; it shows no install warning). It closes itself after a few
+  idle minutes to free memory.
 - Output marks are written in Unicode's canonical order (vowel, then shadda),
   so copied text compares and searches consistently.
 

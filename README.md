@@ -3,7 +3,7 @@
 A Chrome extension that adds Arabic diacritics (tashkeel / harakat) to text on
 any web page, in one click. Highlight Arabic text and click the icon — or click
 with nothing selected to vocalise the whole page. Everything runs on your device
-with TensorFlow.js (WebAssembly); no server, no account, works offline.
+with ONNX Runtime Web (WebAssembly); no server, no account, works offline.
 
 This is the Arabic sibling of Nekudot (Hebrew niqqud). It shares the same
 in-browser pipeline — selection/whole-page/editable-field/paste-page modes,
@@ -13,13 +13,22 @@ incremental re-runs, one-click undo — with the language core swapped for Arabi
 
 Diacritization uses **CATT** (Character-based Arabic Tashkeel Transformer,
 https://github.com/abjadai/catt, Apache-2.0): a character-level transformer
-encoder, converted from its ONNX release and quantized to 8 bits (~19 MB), with
-its forward pass implemented directly in TensorFlow.js so it runs entirely in the
-browser. See `docs/CATT_MODEL.md` for the model's I/O contract, and
-`THIRD_PARTY_LICENSES.md` / `model/LICENSE-CATT.txt` for licensing.
+encoder, rebuilt from its ONNX release as a fused graph with int8 weights
+(`model/catt_eo_int8.onnx`, ~19 MB; `scripts/build_onnx_model.py`). It runs on
+ONNX Runtime Web's WebAssembly engine in an offscreen document, with wasm
+threads (`offscreen.js`). See `docs/CATT_MODEL.md` for the model's I/O
+contract, and `THIRD_PARTY_LICENSES.md` / `model/LICENSE-CATT.txt` for
+licensing.
 
 Versions up to 1.1 used Shakkala. CATT gets about half as many words wrong
-(`eval/README.md`).
+(`eval/README.md`), and in this runtime it is also faster: a page that took
+Shakkala ~37 s takes ~4 s (`bench/README.md`).
+
+### Benchmarks
+
+- `npm run eval` — accuracy of the shipped model on three test sets.
+- `npm run bench` — speed, memory and accuracy of each candidate model and
+  runtime in real Chromium (setup in `bench/README.md`).
 
 ## Local setup
 

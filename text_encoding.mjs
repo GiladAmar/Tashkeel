@@ -1,12 +1,11 @@
 // Arabic tashkeel encoding/inference for the CATT encoder-only model (see
-// catt_model.mjs). CATT is a character tagger: it reads a stream of bare
+// catt_ort.mjs and docs/CATT_MODEL.md). CATT is a character tagger: it reads a stream of bare
 // Arabic letters and single spaces, and predicts one diacritic class per
 // letter. This module maps arbitrary page text onto that stream and back:
 // every character that is not a letter CATT knows (punctuation, digits,
 // Latin, newlines, Persian letters...) acts as a word break for the model
 // and is re-emitted verbatim, so output always round-trips to the input
 // once the marks are stripped.
-import {predictClasses} from './catt_model.mjs';
 
 // ---- Vocabulary (CATT's TashkeelTokenizer, Buckwalter-based) -------------
 
@@ -48,12 +47,12 @@ const MARKS = [
 // ---- Windowing / batching ----------------------------------------------
 
 // CATT's positional table covers 1024 positions, but the cost per token
-// grows with row length (attention), and in the single-threaded wasm backend
-// that dominates. Measured on 100 WikiNews lines (window: WER, time):
-// 400: 20.3%, 81s · 200: 20.9%, 64s · 128: 21.6%, 54s · 64: 23.9%, 46s.
-// 200 keeps nearly all the accuracy for ~20% less time; most page segments
-// are shorter than one window anyway.
-const MAX_INPUT = 200;
+// grows with row length (attention). Measured in Chromium on the shipped
+// runtime (ONNX Runtime Web, int8, 4 threads; bench/README.md), window:
+// WikiNews WER, whole-page time: 400: 19.5%, 4.8s · 200: 19.9%, 4.3s ·
+// 128: 20.9%, 5.6s. 400 buys back accuracy for ~12% more time on long
+// paragraphs; text shorter than a window (most selections) is unaffected.
+const MAX_INPUT = 400;
 
 // Rows are batched by a token budget (rows x padded length) rather than a
 // fixed row count: attention memory grows with rows x 16 heads x len^2, and
@@ -135,13 +134,14 @@ function split_windows(ids, size = MAX_INPUT) {
  * result equals its input once tashkeel is removed (existing tashkeel is
  * replaced, not stacked).
  *
- * @param {import('@tensorflow/tfjs-core')} tf
- * @param {import('./catt_model.mjs').CattModel} model
+ * @param {{predictClasses: (ids: Int32Array, batch: number, len: number) => Promise<Int32Array>}} model
+ *        any CATT runtime: maps a row-major [batch, len] id matrix to one
+ *        class id per token (catt_ort.mjs)
  * @param {string[]} texts
  * @param {{window?: number, tokensPerPredict?: number}} [opts]
  * @returns {Promise<string[]>}
  */
-async function diacritize_batch(tf, model, texts, opts = {}) {
+async function diacritize_batch(model, texts, opts = {}) {
     const window = opts.window ?? MAX_INPUT;
     const tokenBudget = opts.tokensPerPredict ?? TOKENS_PER_PREDICT;
 
@@ -172,7 +172,7 @@ async function diacritize_batch(tf, model, texts, opts = {}) {
         i += rows;
         const ids = new Int32Array(batch.length * len).fill(PAD_ID);
         batch.forEach((p, b) => ids.set(p.ids, b * len));
-        const cls = await predictClasses(tf, model, ids, batch.length, len);
+        const cls = await model.predictClasses(ids, batch.length, len);
         batch.forEach((p, b) => p.pos.forEach((charIdx, k) => {
             if (charIdx >= 0) marks[p.owner][charIdx] = MARKS[cls[b * len + k]] ?? '';
         }));
@@ -181,13 +181,13 @@ async function diacritize_batch(tf, model, texts, opts = {}) {
 }
 
 /**
- * @param {import('@tensorflow/tfjs-core')} tf
- * @param {import('./catt_model.mjs').CattModel} model
+ * Diacritize a single text (see diacritize_batch).
+ * @param {Parameters<typeof diacritize_batch>[0]} model
  * @param {string} text
  * @returns {Promise<string>}
  */
-async function diacritize(tf, model, text) {
-    const [result] = await diacritize_batch(tf, model, [text]);
+async function diacritize(model, text) {
+    const [result] = await diacritize_batch(model, [text]);
     return result;
 }
 
