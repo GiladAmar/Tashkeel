@@ -45,6 +45,8 @@ const CONFIGS = {
     'Shakkala v1.1: tfjs-wasm': {engine: 'shakkala-tfjs', model: '/ortm/shakkala/model.json'},
 
     // --- tuning of the shipped configuration (fused int8, threads) ----------
+    // shipped settings at 2 vs 4 threads: page time and CPU (battery) cost
+    'tune: window 400 x2': {engine: 'catt-ort', ep: 'wasm', model: '/ortm/catt_fused_int8.onnx', threads: 2, window: 400},
     'tune: window 400 x4': {engine: 'catt-ort', ep: 'wasm', model: '/ortm/catt_fused_int8.onnx', threads: 4, window: 400},
     'tune: window 128 x4': {engine: 'catt-ort', ep: 'wasm', model: '/ortm/catt_fused_int8.onnx', threads: 4, window: 128},
     'tune: budget 4096 x4': {engine: 'catt-ort', ep: 'wasm', model: '/ortm/catt_fused_int8.onnx', threads: 4, tokensPerPredict: 4096},

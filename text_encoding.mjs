@@ -5,6 +5,7 @@
 // characters inside a word that are not letters (tatweel, format controls)
 // are skipped, and every other character CATT does not know (punctuation,
 // digits, Latin, newlines, most Persian letters...) acts as a word break.
+// Presentation-form glyphs (PDF copy/paste) are read as their letters.
 // Both are re-emitted verbatim, so output always round-trips to the input
 // once the marks are stripped.
 
@@ -35,6 +36,26 @@ LETTER_ID.set('ٱ', LETTER_ID.get('ا'));
 LETTER_ID.set('\u06A9', LETTER_ID.get('ك'));
 LETTER_ID.set('\u06CC', LETTER_ID.get('ي'));
 
+// Arabic presentation forms (U+FB50-FDFF, U+FE70-FEFF): positional glyph
+// codes that text copied from some PDFs and legacy pages uses instead of
+// letters. Without this every such character was a word break, so the text
+// got no marks at all. Each form is read as its NFKC letter(s) for the
+// model; the page's own character is kept and the mark goes after it (marks
+// render on these glyphs like on letters). Only forms that are one letter,
+// or the lam-alef ligatures (two letters, both marks after the one glyph),
+// are mapped: longer ligatures (e.g. U+FDF2 for Allah) stay untouched, since
+// several letters' marks on one glyph would be unreadable.
+/** Presentation-form character -> model input ids (1 or 2). */
+const PRESENTATION_IDS = new Map();
+for (const [lo, hi] of [[0xFB50, 0xFDFF], [0xFE70, 0xFEFC]]) {
+    for (let cp = lo; cp <= hi; cp++) {
+        const letters = [...String.fromCodePoint(cp).normalize('NFKC')];
+        const lamAlef = cp >= 0xFEF5 && cp <= 0xFEFC;
+        if (letters.length !== (lamAlef ? 2 : 1) || !letters.every(c => LETTER_ID.has(c))) continue;
+        PRESENTATION_IDS.set(String.fromCodePoint(cp), letters.map(c => LETTER_ID.get(c)));
+    }
+}
+
 // Output classes: <PAD> <BOS> <EOS> <NT> <SD> <SDD> <SF> <SFF> <SK> <SKK>
 // F K N a i o u ~ — as the marks appended after the letter. Shadda pairs are
 // written vowel-first, Unicode's canonical order (shadda has the highest
@@ -54,15 +75,18 @@ const MARKS = [
 
 // CATT's positional table covers 1024 positions, but the cost per token
 // grows with row length (attention). Measured in Chromium on the shipped
-// runtime (ONNX Runtime Web, int8, 4 threads; dev/bench/README.md), window:
-// WikiNews WER, whole-page time: 400: 19.5%, 4.8s · 200: 19.9%, 4.3s ·
-// 128: 20.9%, 5.6s. 400 buys back accuracy for ~12% more time on long
-// paragraphs; text shorter than a window (most selections) is unaffected.
+// runtime (ONNX Runtime Web, int8, 4 threads; dev/bench/README.md), 400
+// costs ~12% more whole-page time than 200 (4.8 vs 4.3 s) and is measurably
+// more accurate on the full WikiNews set: 0.8 points of WER less, paired
+// 95% interval [0.5, 1.1] (dev/significance.mjs); 128 is 1.6 points worse.
+// Text shorter than a window (most selections) is unaffected.
 const MAX_INPUT = 400;
 
 // Rows are batched by a token budget (rows x padded length) rather than a
 // fixed row count: attention memory grows with rows x 16 heads x len^2, and
-// sorting pieces by length keeps the padding inside a batch small.
+// sorting pieces by length keeps the padding inside a batch small. 2048 is
+// the fastest measured (1024: +15% page time, 4096: same); accuracy does not
+// measurably differ between them (dev/significance.mjs).
 const TOKENS_PER_PREDICT = 2048;
 const MAX_ROWS_PER_PREDICT = 64;
 
@@ -108,9 +132,12 @@ function tokenize(chars) {
     for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
         const id = LETTER_ID.get(ch);
+        const pres = id === undefined ? PRESENTATION_IDS.get(ch) : undefined;
         if (id !== undefined) {
             ids.push(id);
             pos.push(i);
+        } else if (pres !== undefined) {
+            for (const pid of pres) { ids.push(pid); pos.push(i); } // lam-alef: two tokens, one glyph
         } else if (COMBINING_HAMZA_RE.test(ch) && ids.length && ids[last()] !== SPACE_ID) {
             const composed = LETTER_ID.get((chars[pos[last()]] + ch).normalize('NFC'));
             if (composed !== undefined) ids[last()] = composed;
@@ -200,7 +227,8 @@ async function diacritize_batch(model, texts, opts = {}) {
         batch.forEach((p, b) => ids.set(p.ids, b * len));
         const cls = await model.predictClasses(ids, batch.length, len);
         batch.forEach((p, b) => p.pos.forEach((charIdx, k) => {
-            if (charIdx >= 0) marks[p.owner][charIdx] = MARKS[cls[b * len + k]] ?? '';
+            // += : a lam-alef ligature carries both letters' marks
+            if (charIdx >= 0) marks[p.owner][charIdx] += MARKS[cls[b * len + k]] ?? '';
         }));
     }
     return bare.map((chars, ti) => chars.map((c, i) => c + marks[ti][i]).join(''));
@@ -244,7 +272,7 @@ function chunkSegments(segments, charsPerChunk = CHARS_PER_CHUNK, firstChunkChar
 }
 
 export {
-    MAX_INPUT, MARKS, LETTER_ID,
+    MAX_INPUT, MARKS, LETTER_ID, PRESENTATION_IDS,
     remove_tashkeel, TASHKEEL_RE, tokenize, split_windows,
     diacritize, diacritize_batch, chunkSegments, CHARS_PER_CHUNK, FIRST_CHUNK_CHARS,
 };

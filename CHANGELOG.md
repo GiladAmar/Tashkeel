@@ -20,6 +20,10 @@
 - New permission: **offscreen**, for that background page (no new access to
   any website; it shows no install warning). It closes itself after a few
   idle minutes to free memory.
+- Text in Arabic **presentation forms** (often what copying from a PDF
+  gives) now gets marks; it used to be left bare.
+- Works on Chrome 109 and later. The path for Chrome 109–115 (which lacks
+  one newer extension API) is exercised by the end-to-end tests.
 - Output marks are written in Unicode's canonical order (vowel, then shadda),
   so copied text compares and searches consistently.
 

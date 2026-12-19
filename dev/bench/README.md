@@ -57,11 +57,33 @@ Whole-page memory: every ONNX Runtime configuration grew the browser's RSS by
 | change | page s | WER learner | WER wiki | verdict |
 |---|---|---|---|---|
 | window 200 (baseline above) | 4.3 | 12.8% | 19.9% | |
-| **window 400** | 4.8 | 12.8% | **19.5%** | **shipped**: +0.4 pt accuracy for ~12% time on long text |
+| **window 400** | 4.8 | 12.8% | **19.5%** | **shipped**: measurably more accurate than 200 (see below) for ~12% time on long text |
 | window 128 | 5.6 | 12.8% | 20.9% | worse and slower (more rows) |
-| token budget 4096 / 1024 per run | 4.8 / 5.5 | 14.5% / 13.7% | 20.1% | 2048 stays |
+| token budget 4096 / 1024 per run | 4.8 / 5.5 | 14.5% / 13.7% | 20.1% | no measurable accuracy difference (below); 2048 is fastest |
 | block-wise int8 weights (MatMulNBits q8) | 8.8 | 13.7% | 20.1% | batch-independent, but 2x slower in wasm |
 | block-wise int4 weights (q4, 12 MB) | 7.2 | 14.1% | 20.0% | smaller, slower, no better |
+
+The WER columns above come from one batching of a 227-word set and an
+80-line WikiNews subset, so differences under ~1 point there are noise. The
+accuracy verdicts were checked on the full sets with a **paired bootstrap**
+over sentences (`node dev/significance.mjs`: same sentences, resampled
+together, 2,000 rounds; difference against the shipped setting, 95% interval):
+
+| change vs shipped (window 400, budget 2048) | learner (227 words) | WikiNews (16,209 words) | verdict |
+|---|---|---|---|
+| window 200 | +0.00 [+0.00, +0.00] | **+0.80 [+0.47, +1.13]** | worse: window 400 kept |
+| window 128 | +0.00 [+0.00, +0.00] | **+1.63 [+1.15, +2.12]** | worse |
+| budget 1024 | +0.44 [−0.91, +1.83] | −0.02 [−0.14, +0.11] | no measurable difference |
+| budget 4096 | +0.00 [+0.00, +0.00] | +0.01 [−0.07, +0.10] | no measurable difference |
+
+Learner sentences are all shorter than 128 tokens, so the window cannot
+matter there. The token budget only changes how rows are batched, so its only
+accuracy effect is the int8 batch effect, which the full sets show is small:
+
+| WER | each sentence alone | file order (headline) | 5 seeded random page batchings: mean (range) |
+|---|---|---|---|
+| learner_msa | 13.7% | 13.7% | 13.7% (13.2–14.1%) |
+| wikinews_test | 20.6% | 20.6% | 20.6% (20.5–20.6%) |
 
 ### 3. Not measurable here
 
@@ -86,12 +108,20 @@ a machine with a GPU before considering it.
    where its attention kernel parallelizes across heads. It also lets the page
    pass int32 ids instead of int64 ids plus a `[B,1,T,T]` mask.
 4. **Dynamic int8 is slightly batch-dependent**: one activation scale per
-   MatMul input means a text's marks can change with its batch-mates (±1 WER
-   point on the 227-word learner set, ±0.2 on WikiNews). Block-wise formats
-   remove that but are 2x slower in wasm.
+   MatMul input means a text's marks can change with its batch-mates. On the
+   full sets it does not move the headline: each sentence alone, the file
+   order and five random page-like batchings all give 13.7% (learner;
+   random batchings 13.2–14.1%) and 20.6% (WikiNews; 20.5–20.6%). About 2.6%
+   of words change between batchings of short sentences. Block-wise formats
+   remove the effect but are 2x slower in wasm.
 5. **Threads need an extension page**, not the service worker (no Workers, no
    SharedArrayBuffer there). Hence the offscreen document with COOP/COEP in
    the manifest. Thread count: half the logical cores, at most 4.
+   Measured cost of using all 4 cores instead (shipped settings, same
+   workload, `tune: window 400 x2` vs `x4`): page 7.1 s -> 4.3 s, paragraph
+   p50 402 -> 262 ms, short selection 12 -> 17 ms, total CPU +11% (75.4 ->
+   83.6 s). The CPU is spent in the offscreen document's own process, not on
+   the page's main thread.
 
 ## Shipped configuration
 

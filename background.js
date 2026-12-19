@@ -67,7 +67,13 @@ async function askOffscreen(msg) {
             if (res && res.ok) return res;
             if (res) throw new Error(res.error || 'model host error'); // it answered: a real error
             // No answer: the document exists but nothing in it listens (its
-            // script failed or it was torn down). Replace it once, then give up.
+            // script failed, it was torn down, or another page holds the
+            // offscreen slot). Replace it once, then give up.
+            // Safe to close here even with other requests in flight: a BUSY
+            // host still answers (sendMessage has no timeout and waits for
+            // sendResponse), so we only get here for a host that cannot
+            // answer anyone. Do not add a timeout-based "dead" check: a long
+            // chunk on a slow machine would be misread as dead and killed.
             if (attempt >= 1) throw new Error('model host did not answer');
             modelPromise = null;
             closing = chrome.offscreen.closeDocument()
@@ -258,6 +264,19 @@ function post(port, message) {
 }
 
 async function handleRequest(port, segments) {
+    // Count the whole page as in flight, not just each chunk's round trip,
+    // so an idle-close request arriving between two chunks cannot close the
+    // host and force a model reload mid-page.
+    inflight++;
+    try {
+        await handleRequestInner(port, segments);
+    } finally {
+        inflight--;
+    }
+}
+
+/** @param {chrome.runtime.Port} port @param {{id: number, text: string}[]} segments */
+async function handleRequestInner(port, segments) {
     try {
         await getModel();
     } catch (e) {

@@ -114,6 +114,48 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         return {count: last, firstMs: first, totalMs: performance.now() - t0};
     }
 
+
+    // Share of Arabic text nodes (2+ letters, rendered) that carry tashkeel.
+    // A run that failed and rolled back scores ~0; a complete run ~1.
+    const dottedRatio = (page) => page.evaluate((MARKS) => {
+        const MARK = new RegExp(`[${MARKS}]`);
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let capable = 0, dotted = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.parentElement && node.parentElement.closest(
+                'script,style,noscript,template,option,select,textarea')) continue;
+            if ((node.textContent.match(/[ء-ي]/g) || []).length < 2) continue;
+            capable++;
+            if (MARK.test(node.textContent)) dotted++;
+        }
+        return capable ? dotted / capable : 0;
+    }, MARKS);
+
+    /**
+     * Whole-page run on a fresh tab of `fixture`; resolves to its dotted ratio.
+     * @param {string} fixture
+     * @returns {Promise<{ratio: number, totalMs: number}>}
+     */
+    let runSeq = 0;
+    async function fullRun(fixture) {
+        // a unique query string per tab: invokeOn finds its tab by URL, and
+        // two tabs of the same URL would both resolve to the first
+        const page = await openFixture(`${fixture}?run=${++runSeq}`);
+        try {
+            await selectAll(page);
+            await armRun(page);
+            const t0 = performance.now();
+            await invokeOn(page);
+            const {totalMs} = await waitForStable(page, 0, t0);
+            return {ratio: await dottedRatio(page), totalMs};
+        } finally {
+            await page.close();
+        }
+    }
+
+    // Close the model host from the service worker, as an idle close does.
+    const closeHost = () => sw.evaluate(() => chrome.offscreen.closeDocument().catch(() => {}));
+
     // -----------------------------------------------------------------------
 
     before(async () => {
@@ -414,5 +456,76 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         assert.ok(afterSecondSentence > afterFirstSentence,
             'the bare rest of a partially-vocalised node must still be processed');
         await page.close();
+    });
+    // --- model-host lifecycle regressions ----------------------------------
+    // Each of these failed against the v1.2 pre-review background.js
+    // (commit 9377b70) and passes now; see the commit that added them.
+
+    test('three tabs invoked together on a closed host share one new host (x3 rounds)', async () => {
+        // Regression: concurrent first requests each saw "no document" and
+        // both called createDocument; the second threw "Only a single
+        // offscreen document may be created" and its page rolled back.
+        for (let round = 0; round < 3; round++) {
+            await closeHost();
+            const runs = await Promise.all([0, 1, 2].map(() => fullRun(FIXTURES[0])));
+            for (const r of runs)
+                assert.ok(r.ratio >= 0.99, `round ${round + 1}: page only ${(r.ratio * 100).toFixed(1)}% dotted`);
+        }
+    });
+
+    test('idle-close requests during a run do not break it', async () => {
+        // Regression: the host's idle timer can fire just as a new request
+        // starts; the old worker closed the document unconditionally and the
+        // in-flight request died. Simulate the worst case: an idle request
+        // every 50 ms for the whole run, from an extension page (as the
+        // offscreen document sends it).
+        const ext = await browser.newPage();
+        await ext.goto(sw.url().replace('background.js', 'paste.html'));
+        await ext.evaluate(() => {
+            globalThis.__spam = setInterval(() =>
+                chrome.runtime.sendMessage({target: 'background', type: 'offscreen-idle'}).catch(() => {}), 50);
+        });
+        try {
+            const r = await fullRun(FIXTURES[0]);
+            assert.ok(r.ratio >= 0.99, `page only ${(r.ratio * 100).toFixed(1)}% dotted under idle requests`);
+        } finally {
+            await ext.evaluate(() => clearInterval(globalThis.__spam));
+            await ext.close();
+        }
+    });
+
+    test('a host that never answers is replaced once and the request succeeds', async () => {
+        // Regression: if the offscreen document exists but nothing in it
+        // listens (its script failed, or another page holds the slot), every
+        // request failed until the browser restarted. paste.html has no
+        // message listener, so it stands in for a dead host.
+        await closeHost();
+        await sw.evaluate(() => chrome.offscreen.createDocument({
+            url: 'paste.html', reasons: ['WORKERS'], justification: 'e2e: dead model host'}));
+        const r = await fullRun(FIXTURES[0]);
+        assert.ok(r.ratio >= 0.99, `page only ${(r.ratio * 100).toFixed(1)}% dotted after a dead host`);
+    });
+
+    test('Chrome 109-115 path (no runtime.getContexts) works, twice in a row', async () => {
+        // getContexts arrived in Chrome 116; below it the worker always calls
+        // createDocument and treats "single offscreen document" as "exists".
+        // The test Chrome is newer, so hide the API to exercise that path.
+        await closeHost();
+        await sw.evaluate(() => {
+            globalThis.__realGetContexts = chrome.runtime.getContexts;
+            Object.defineProperty(chrome.runtime, 'getContexts', {value: undefined, configurable: true, writable: true});
+        });
+        try {
+            assert.equal(await sw.evaluate(() => typeof chrome.runtime.getContexts), 'undefined');
+            for (let run = 0; run < 2; run++) { // 1st creates the host, 2nd finds it existing
+                const r = await fullRun(FIXTURES[0]);
+                assert.ok(r.ratio >= 0.99, `run ${run + 1}: page only ${(r.ratio * 100).toFixed(1)}% dotted`);
+                }
+        } finally {
+            await sw.evaluate(() => {
+                Object.defineProperty(chrome.runtime, 'getContexts',
+                    {value: globalThis.__realGetContexts, configurable: true, writable: true});
+            });
+        }
     });
 });

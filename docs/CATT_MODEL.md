@@ -40,7 +40,11 @@ than the released graph (`dev/bench/README.md`); single-threaded it is the same.
 
 Dynamic int8 quantization picks one activation scale per MatMul input, i.e.
 per batch, so a text's marks can differ slightly depending on what else is in
-its batch: about ±1 WER point on the 227-word learner set, ±0.2 on WikiNews.
+its batch. On the full test sets this does not move the totals: each sentence
+alone and five random page-like batchings give 13.7% (learner; range
+13.2–14.1%) and 20.6% (WikiNews; 20.5–20.6%), measured by
+`dev/significance.mjs`. Individual words do flip (about 2.6% of words in short
+sentences), so the accuracy tests diacritize each case alone.
 
 ## Runtime
 
@@ -59,6 +63,10 @@ after 5 idle minutes, releasing its memory; reloading takes ~0.5 s.
   `text_encoding.mjs`), `40 <MASK>`. Alef wasla (ٱ) reads as alef; Persian
   keheh (ک) and Farsi yeh (ی), common stand-ins in Arabic web text, read as
   ك and ي; decomposed hamza/madda (ا + U+0654) compose with their letter.
+  Arabic presentation forms (U+FB50–FDFF, U+FE70–FEFC; text copied from some
+  PDFs) read as their NFKC letter, and the lam-alef ligatures as two letters
+  whose marks both follow the one glyph. Longer ligatures (ﷲ) stay untouched.
+  Before this, such text got no marks at all.
 - The model only ever saw bare letters and single spaces. Characters that sit
   inside a word (tatweel, superscript alef, soft hyphen, zero-width and bidi
   controls, annotation marks) are skipped without breaking the word. Any other
