@@ -38,8 +38,11 @@ ROOT = Path(__file__).resolve().parents[2]  # repo root
 OUT = ROOT / "dev" / "bench" / "models"
 CATT_EO_URL = "https://github.com/abjadai/catt/releases/download/v2/eo_model_onnx.zip"
 RABABA_URL = "https://github.com/secryst/rababa-models/releases/download/0.1/diacritization_model_arabic.onnx"
-SHAKKALA_COMMIT = "36b6085"  # last commit that shipped Shakkala
-CATT_TFJS_COMMIT = "47f161c"  # last commit that shipped the tfjs CATT port
+# Shakkala v1.1 as on main before CATT (on main, so it survives any merge style).
+SHAKKALA_COMMIT = "26d1d6b311e3f8c075769d54d7644d09b1d594b5"
+# The tfjs CATT port (never released). This commit exists only if the CATT
+# branch was merged with its history; if it is gone, that baseline is skipped.
+CATT_TFJS_COMMIT = "47f161cc927a2bb96987a4bdcd6d0a0bc3502697"
 
 
 def fetch(url: str) -> bytes:
@@ -108,7 +111,11 @@ def rababa(cache: Path | None) -> None:
 
 
 def from_git(commit: str, dst: Path) -> None:
-    """Restore the model/ directory of an earlier commit into dst."""
+    """Restore the model/ directory of an earlier commit into dst (skip if unreachable)."""
+    if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{commit}^{{commit}}"],
+                      capture_output=True).returncode != 0:
+        print(f"skipping {dst.name}: commit {commit[:12]} is not in this clone's history")
+        return
     dst.mkdir(parents=True, exist_ok=True)
     names = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "--name-only", commit, "model/"],
                            check=True, capture_output=True, text=True).stdout.split()

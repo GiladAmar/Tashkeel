@@ -2,9 +2,10 @@
 // catt_ort.mjs and docs/CATT_MODEL.md). CATT is a character tagger: it reads a stream of bare
 // Arabic letters and single spaces, and predicts one diacritic class per
 // letter. This module maps arbitrary page text onto that stream and back:
-// every character that is not a letter CATT knows (punctuation, digits,
-// Latin, newlines, Persian letters...) acts as a word break for the model
-// and is re-emitted verbatim, so output always round-trips to the input
+// characters inside a word that are not letters (tatweel, format controls)
+// are skipped, and every other character CATT does not know (punctuation,
+// digits, Latin, newlines, most Persian letters...) acts as a word break.
+// Both are re-emitted verbatim, so output always round-trips to the input
 // once the marks are stripped.
 
 // ---- Vocabulary (CATT's TashkeelTokenizer, Buckwalter-based) -------------
@@ -28,6 +29,11 @@ const LETTER_ID = new Map(LETTERS.map(([, ar], i) => [ar, i + 3]));
 LETTER_ID.delete(' ');
 // CATT's clean_text reads alef wasla as a plain alef.
 LETTER_ID.set('ٱ', LETTER_ID.get('ا'));
+// Persian keheh and Farsi yeh are common stand-ins for kaf and yeh in Arabic
+// web text (Persian keyboards); read as the Arabic letter so the word stays
+// whole. The page's own character is kept in the output.
+LETTER_ID.set('\u06A9', LETTER_ID.get('ك'));
+LETTER_ID.set('\u06CC', LETTER_ID.get('ي'));
 
 // Output classes: <PAD> <BOS> <EOS> <NT> <SD> <SDD> <SF> <SFF> <SK> <SKK>
 // F K N a i o u ~ — as the marks appended after the letter. Shadda pairs are
@@ -79,11 +85,12 @@ function remove_tashkeel(text) {
 }
 
 // Characters that sit INSIDE a word without being a letter CATT knows:
-// tatweel (kashida), superscript alef, zero-width (non-)joiners, and Arabic
-// combining annotation marks. They are skipped (no token, kept verbatim in
+// tatweel (kashida), superscript alef, soft hyphen, zero-width and bidi
+// format controls (ZWSP/ZWNJ/ZWJ, LRM/RLM/ALM, embeddings, isolates, BOM),
+// and Arabic combining annotation marks. They are skipped (no token, kept verbatim in
 // the output) instead of acting as a word break, so 'الكتـاب' or 'هٰذا' reach
 // the model as one word, as CATT's own text cleaning would give it.
-const IN_WORD_RE = /[\u0640\u0670\u200C\u200D\u0610-\u061A\u0656-\u065F\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED]/;
+const IN_WORD_RE = /[\u0640\u0670\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0610-\u061A\u0656-\u065F\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED]/;
 // Decomposed hamza/madda (maddah above, hamza above, hamza below), e.g. NFD
 // text: combined with the preceding letter into the precomposed letter the
 // model knows (ا + U+0654 -> أ); the mark then goes after the combining char.

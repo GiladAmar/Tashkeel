@@ -56,10 +56,24 @@ async function ensureOffscreen() {
 async function askOffscreen(msg) {
     inflight++;
     try {
-        await ensureOffscreen();
-        const res = await chrome.runtime.sendMessage({target: 'offscreen', ...msg});
-        if (!res || !res.ok) throw new Error((res && res.error) || 'model host did not answer');
-        return res;
+        for (let attempt = 0; ; attempt++) {
+            await ensureOffscreen();
+            let res;
+            try {
+                res = await chrome.runtime.sendMessage({target: 'offscreen', ...msg});
+            } catch (e) {
+                res = undefined; // e.g. "Receiving end does not exist"
+            }
+            if (res && res.ok) return res;
+            if (res) throw new Error(res.error || 'model host error'); // it answered: a real error
+            // No answer: the document exists but nothing in it listens (its
+            // script failed or it was torn down). Replace it once, then give up.
+            if (attempt >= 1) throw new Error('model host did not answer');
+            modelPromise = null;
+            closing = chrome.offscreen.closeDocument()
+                .catch(() => { /* already gone */ })
+                .finally(() => { closing = null; });
+        }
     } finally {
         inflight--;
     }

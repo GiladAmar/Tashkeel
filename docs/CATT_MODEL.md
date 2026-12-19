@@ -56,10 +56,14 @@ after 5 idle minutes, releasing its memory; reloading takes ~0.5 s.
 
 - Ids: `0 <PAD>`, `1 <BOS>`, `2 <EOS>`, `3` space, `4..39` the 36 Arabic letters
   U+0621–U+063A and U+0641–U+064A (in Buckwalter order, see `LETTERS` in
-  `text_encoding.mjs`), `40 <MASK>`. Alef wasla (ٱ) reads as alef.
-- The model only ever saw bare letters and single spaces. Any other character
-  (punctuation, digits, Latin, newline, Persian letters) becomes **one** word
-  break and is re-emitted verbatim in the output, unmarked.
+  `text_encoding.mjs`), `40 <MASK>`. Alef wasla (ٱ) reads as alef; Persian
+  keheh (ک) and Farsi yeh (ی), common stand-ins in Arabic web text, read as
+  ك and ي; decomposed hamza/madda (ا + U+0654) compose with their letter.
+- The model only ever saw bare letters and single spaces. Characters that sit
+  inside a word (tatweel, superscript alef, soft hyphen, zero-width and bidi
+  controls, annotation marks) are skipped without breaking the word. Any other
+  character (punctuation, digits, Latin, newline, other Persian letters)
+  becomes **one** word break. Both are re-emitted verbatim in the output.
 - **Every row ends with `<EOS>`.** CATT's training and reference inference drop
   the first and last column of a padded `[<BOS> … <EOS>]` batch, so all but the
   longest row of every batch kept its `<EOS>`. Leaving it off cost about 2

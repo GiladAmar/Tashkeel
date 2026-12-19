@@ -26,6 +26,14 @@ describe('tokenize', () => {
         assert.ok(!ids('الكتـاب').includes(SPACE));
     });
 
+    test('bidi/format controls, soft hyphen and Persian keheh/yeh keep a word whole', () => {
+        const ids = t => tokenize(Array.from(t)).ids;
+        assert.deepEqual(ids('الكت\u200Fاب'), ids('الكتاب'));
+        assert.deepEqual(ids('الكت\u00ADاب'), ids('الكتاب'));
+        assert.deepEqual(ids('فی'), ids('في'));
+        assert.deepEqual(ids('کتاب'), ids('كتاب'));
+    });
+
     test('decomposed hamza/madda compose with their letter; the mark goes after the combining char', () => {
         const nfd = 'ا\u0654حمد'; // NFD of أحمد
         const {ids, pos} = tokenize(Array.from(nfd));
