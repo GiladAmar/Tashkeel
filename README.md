@@ -11,12 +11,15 @@ incremental re-runs, one-click undo — with the language core swapped for Arabi
 
 ## The model
 
-Diacritization uses **Shakkala** by Ahmad Barqawi
-(https://github.com/Barqawiz/Shakkala), a character-level BiLSTM for Arabic text
-vocalization, used under the MIT license and converted from Keras to TensorFlow.js
-so it runs entirely in the browser. See `docs/SHAKKALA_MODEL.md` for the model's
-I/O contract and conversion provenance, and `THIRD_PARTY_LICENSES.md` /
-`model/LICENSE-Shakkala.md` for licensing.
+Diacritization uses **CATT** (Character-based Arabic Tashkeel Transformer,
+https://github.com/abjadai/catt, Apache-2.0): a character-level transformer
+encoder, converted from its ONNX release and quantized to 8 bits (~19 MB), with
+its forward pass implemented directly in TensorFlow.js so it runs entirely in the
+browser. See `docs/CATT_MODEL.md` for the model's I/O contract, and
+`THIRD_PARTY_LICENSES.md` / `model/LICENSE-CATT.txt` for licensing.
+
+Versions up to 1.1 used Shakkala. CATT gets about half as many words wrong
+(`eval/README.md`).
 
 ## Local setup
 

@@ -1,8 +1,9 @@
-// Show exactly what the model sees in one pass: how a paragraph is split
-// into the fixed-width character windows the network is fed (≤ MAX_INPUT
-// code points each, broken at word boundaries).
+// Show exactly what the model sees in one pass: how a paragraph becomes
+// CATT's token stream (letters + single spaces; punctuation/digits become
+// word breaks) and how that stream is split into windows of at most
+// MAX_INPUT tokens, broken at word boundaries.
 // Usage: node scripts/show_context_windows.mjs
-import {split_windows, MODEL_LEN, MAX_INPUT} from '../text_encoding.mjs';
+import {tokenize, split_windows, MAX_INPUT} from '../text_encoding.mjs';
 
 const paragraph =
     'اجتمع وزراء الحكومة صباح اليوم في جلسة طويلة لمناقشة ميزانية التعليم ' +
@@ -10,11 +11,15 @@ const paragraph =
     'مختلف أنحاء البلاد. ورحب أولياء الأمور بالقرار لكنهم طلبوا التأكد من أن ' +
     'الميزانية ستصل فعلا إلى الصفوف نفسها.';
 
-const windows = split_windows(paragraph);
+const chars = [...paragraph];
+const {ids, pos} = tokenize(chars);
+const windows = split_windows(ids);
 
-console.log(`paragraph: ${[...paragraph].length} characters -> ${windows.length} window(s) of up to ${MAX_INPUT} (model timesteps: ${MODEL_LEN})\n`);
-windows.forEach((w, i) => {
-    const words = w.trim().split(/\s+/).filter(Boolean).length;
-    console.log(`window ${i + 1}: ${words} words, ${[...w].length} chars`);
-    console.log(`  ${w.trim()}`);
+console.log(`paragraph: ${chars.length} characters -> ${ids.length} tokens -> ` +
+    `${windows.length} window(s) of up to ${MAX_INPUT} tokens\n`);
+windows.forEach(([start, end], i) => {
+    // what the model sees: its letters, with every word break as one space
+    const seen = pos.slice(start, end).map(p => (p < 0 ? ' ' : chars[p])).join('');
+    console.log(`window ${i + 1}: ${seen.split(' ').length} words, ${end - start} tokens`);
+    console.log(`  ${seen}`);
 });

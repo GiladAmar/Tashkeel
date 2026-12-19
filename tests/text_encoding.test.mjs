@@ -7,63 +7,82 @@ import * as tf from '@tensorflow/tfjs-core';
 import '@tensorflow/tfjs-backend-wasm';
 import '@tensorflow/tfjs-backend-cpu';
 import {loadModelFromDisk} from '../scripts/model_loader.mjs';
-import {MODEL_LEN, MAX_INPUT, remove_tashkeel, split_windows, diacritize, diacritize_batch} from '../text_encoding.mjs';
+import {MAX_INPUT, remove_tashkeel, tokenize, split_windows, diacritize, diacritize_batch, LETTER_ID} from '../text_encoding.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TASHKEEL = /[ً-ْ]/;
 
-// The reference sentence, verified byte-identical to the original Shakkala
-// (tf-keras / Python) inference in arabic_model_build/sanity.txt.
-const REF_IN = 'وقالت مجلة نيوزويك الأمريكية إن الوضع في المنطقة يزداد تعقيدا';
-const REF_OUT = 'وَقَالَتْ مَجَلَّةُ نُيُوزَوِيكَ الْأَمْرِيكِيَّةِ إنَّ الْوَضْعَ فِي الْمِنْطَقَةِ يَزْدَادُ تَعْقِيدًا';
+// The sentence from the 2-star store review that prompted the switch to CATT,
+// with its fully correct vocalization (eval/data/learner_msa.txt, lines 1-5).
+// The previous model (Shakkala) got 6 of its 15 words wrong.
+const REF_IN = 'مرحبا، اسمي أحمد. أنا من مصر. عمري خمس وعشرون سنة. أدرس اللغة العربية. أحب القراءة جدا';
+const REF_OUT = 'مَرْحَبًا، اسْمِي أَحْمَدُ. أَنَا مِنْ مِصْرَ. عُمْرِي خَمْسٌ وَعِشْرُونَ سَنَةً. أَدْرُسُ اللُّغَةَ الْعَرَبِيَّةَ. أُحِبُّ الْقِرَاءَةَ جِدًّا';
 
 assert.ok(await tf.setBackend('wasm'), 'wasm backend must initialize — tests must not silently fall back to cpu');
 await tf.ready();
 assert.equal(tf.getBackend(), 'wasm');
 
-function assertValidWindows(windows, text) {
-    // Every window must fit the model's usable length, or the contract
-    // (len < MODEL_LEN) is violated and the padded tensor would truncate.
-    for (const w of windows)
-        assert.ok(Array.from(w).length <= MAX_INPUT,
-            `window length ${Array.from(w).length} exceeds MAX_INPUT ${MAX_INPUT}`);
-    // Losslessness: concatenating the windows must reproduce the input exactly.
-    assert.equal(windows.join(''), text);
+const SPACE = 3;
+
+describe('tokenize', () => {
+    test('letters map to ids, any non-letter run is one space', () => {
+        const chars = Array.from('أنا، من  مصر!');
+        const {ids, pos} = tokenize(chars);
+        assert.equal(ids.filter(i => i === SPACE).length, 2);
+        assert.equal(ids.length, pos.length);
+        // every letter token points back at its own character
+        pos.forEach((p, k) => { if (p >= 0) assert.equal(LETTER_ID.get(chars[p]), ids[k]); });
+    });
+    test('no leading or trailing spaces', () => {
+        const {ids} = tokenize(Array.from(' (سلام) '));
+        assert.notEqual(ids[0], SPACE);
+        assert.notEqual(ids[ids.length - 1], SPACE);
+    });
+    test('alef wasla reads as alef; Latin and digits are breaks', () => {
+        assert.equal(LETTER_ID.get('ٱ'), LETTER_ID.get('ا'));
+        assert.deepEqual(tokenize(Array.from('abc 123')).ids, []);
+    });
+});
+
+/** Check windows cover every letter token exactly once, each within the cap. */
+function assertValidWindows(ids, windows, size) {
+    const covered = [];
+    for (const [s, e] of windows) {
+        assert.ok(e - s <= size, `window ${e - s} exceeds ${size}`);
+        for (let k = s; k < e; k++) covered.push(k);
+    }
+    const letters = ids.map((id, k) => [id, k]).filter(([id]) => id !== SPACE).map(([, k]) => k);
+    assert.deepEqual(covered.filter(k => ids[k] !== SPACE), letters);
 }
 
 describe('split_windows', () => {
-    test('short text is a single window', () => {
-        assertValidWindows(split_windows(REF_IN), REF_IN);
-        assert.equal(split_windows(REF_IN).length, 1);
+    test('short input is a single window', () => {
+        const {ids} = tokenize(Array.from(REF_IN));
+        assert.deepEqual(split_windows(ids), [[0, ids.length]]);
     });
-
-    test('empty string yields no windows', () => {
-        assert.deepEqual(split_windows(''), []);
+    test('empty input yields no windows', () => {
+        assert.deepEqual(split_windows([]), []);
     });
-
-    test('a single word longer than a window still splits and round-trips', () => {
-        const text = 'ا'.repeat(700);
-        const windows = split_windows(text);
-        assert.ok(windows.length >= 3, `expected multiple windows, got ${windows.length}`);
-        assertValidWindows(windows, text);
-    });
-
     test('breaks at spaces so words are never split', () => {
-        const text = Array(80).fill('المنطقة').join(' '); // ~640 chars, many words
-        const windows = split_windows(text);
+        const {ids} = tokenize(Array.from(Array(120).fill('المنطقة').join(' ')));
+        const windows = split_windows(ids, 50);
         assert.ok(windows.length >= 2);
-        assertValidWindows(windows, text);
-        // every window except possibly the last ends at a space boundary
-        for (let i = 0; i < windows.length - 1; i++)
-            assert.ok(windows[i].endsWith(' '), `window ${i} must break after a space`);
+        assertValidWindows(ids, windows, 50);
+        for (const [s, e] of windows) {
+            assert.notEqual(ids[s], SPACE);
+            if (e < ids.length) assert.equal(ids[e], SPACE, 'cut must fall on a space');
+        }
     });
-
-    test('lengths around the window boundary round-trip', () => {
-        for (const n of [1, 313, 314, 315, 628, 629, 630]) {
-            const bare = 'ب'.repeat(n);
-            assertValidWindows(split_windows(bare), bare);
-            const withNeighbours = 'سلام ' + 'ب'.repeat(n) + ' عالم';
-            assertValidWindows(split_windows(withNeighbours), withNeighbours);
+    test('a word longer than a window is cut but fully covered', () => {
+        const {ids} = tokenize(Array.from('ا'.repeat(130)));
+        const windows = split_windows(ids, 50);
+        assert.equal(windows.length, 3);
+        assertValidWindows(ids, windows, 50);
+    });
+    test('lengths around the window boundary', () => {
+        for (const n of [1, MAX_INPUT - 1, MAX_INPUT, MAX_INPUT + 1, 2 * MAX_INPUT + 1]) {
+            const {ids} = tokenize(Array.from('سلام ' + 'ب'.repeat(n) + ' عالم'));
+            assertValidWindows(ids, split_windows(ids), MAX_INPUT);
         }
     });
 });
@@ -91,7 +110,7 @@ describe('end-to-end with the real model', () => {
         model = await loadModelFromDisk(join(repoRoot, 'model'));
     });
 
-    test('matches the Python reference output exactly', async () => {
+    test('vocalizes the store-review sentence exactly right', async () => {
         const out = await diacritize(tf, model, REF_IN);
         assert.equal(out, REF_OUT);
     });
@@ -172,5 +191,21 @@ describe('end-to-end with the real model', () => {
         const before = tf.memory().numTensors;
         await diacritize_batch(tf, model, ['اختبار الذاكرة الثاني', 'وواحد آخر']);
         assert.equal(tf.memory().numTensors, before);
+    });
+});
+
+describe('chunkSegments', () => {
+    test('first chunk is small, later ones larger, order and segments preserved', async () => {
+        const {chunkSegments, CHARS_PER_CHUNK, FIRST_CHUNK_CHARS} = await import('../text_encoding.mjs');
+        const segs = Array.from({length: 100}, (_, id) => ({id, text: 'ب'.repeat(50)}));
+        const chunks = chunkSegments(segs);
+        assert.ok(chunks[0].length * 50 <= FIRST_CHUNK_CHARS);
+        assert.ok(chunks[1].length * 50 <= CHARS_PER_CHUNK && chunks[1].length > chunks[0].length);
+        assert.deepEqual(chunks.flat().map(s => s.id), segs.map(s => s.id));
+    });
+    test('a single oversized segment is its own chunk', async () => {
+        const {chunkSegments} = await import('../text_encoding.mjs');
+        const chunks = chunkSegments([{text: 'ب'.repeat(5000)}, {text: 'ت'}]);
+        assert.equal(chunks.length, 2);
     });
 });

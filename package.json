@@ -1,6 +1,6 @@
 {
   "name": "tashkeel",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Add tashkeel (diacritics) to Arabic text.",
   "keywords": [
     "tensorflow",
@@ -13,12 +13,11 @@
     "@tensorflow/tfjs-backend-cpu": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
     "@tensorflow/tfjs-backend-webgl": "^4.22.0",
-    "@tensorflow/tfjs-core": "^4.22.0",
-    "@tensorflow/tfjs-layers": "^4.22.0"
+    "@tensorflow/tfjs-core": "^4.22.0"
   },
   "scripts": {
     "test": "node --test \"tests/**/*.test.mjs\"",
-    "copy": "cp manifest.json dist/ && cp -R images dist/images && node scripts/quantize_model.mjs model dist/model && mkdir -p dist/wasm && cp node_modules/@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm.wasm node_modules/@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-simd.wasm dist/wasm/",
+    "copy": "cp manifest.json dist/ && cp -R images dist/images && mkdir -p dist/model && cp model/weights_manifest.json model/*.bin model/LICENSE-CATT.txt dist/model/ && mkdir -p dist/wasm && cp node_modules/@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm.wasm node_modules/@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-simd.wasm dist/wasm/",
     "prebuild": "rm -rf dist .parcel-cache",
     "prebuild-dev": "rm -rf dist .parcel-cache",
     "build": "parcel build content.js content_page.js content_undo.js background.js paste.html --no-source-maps --dist-dir dist && npm run copy",

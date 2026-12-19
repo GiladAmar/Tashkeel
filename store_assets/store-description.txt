@@ -1,6 +1,6 @@
 Learning Arabic? Then you know the problem: real-world Arabic — news sites, Wikipedia, blogs, song lyrics — is written without tashkeel (تشكيل): the diacritics, or harakat (حركات), that mark the short vowels. With them gone, there's no way to tell how an unfamiliar word is pronounced. Tashkeel adds them back — full Arabic diacritics, on any page — in one click.
 
-Highlight some Arabic text and click the Tashkeel icon: the text is rewritten in place with full diacritics. Click with nothing selected and the whole page gets tashkeel, with results appearing on screen as they are computed — a full news homepage takes just a few seconds.
+Highlight some Arabic text and click the Tashkeel icon: the text is rewritten in place with full diacritics. Click with nothing selected and the whole page gets tashkeel, with results appearing on screen as they are computed — the first lines within moments, the rest filling in as you read.
 
 WAYS TO USE IT
 • Click the toolbar icon — tashkeel for the selection, or the whole page if nothing is selected.
@@ -15,7 +15,7 @@ PRIVATE AND FAST
 • The extension loads only when you invoke it. It does not run in the background or touch pages you don't use it on.
 • Running it again on the same page (say, after an infinite-scroll site loads more articles) processes only the new text, in a fraction of the time.
 
-The model is not perfect, but it performs really well on Modern Standard Arabic — the register of news, Wikipedia and formal writing.
+Version 1.2 switched to a new, more accurate model: in our tests it gets about half as many words wrong as before, both on everyday learner sentences and on news text. It is not perfect — grammatical case endings (the last vowel of a word) are still the most common mistake — but it performs well on Modern Standard Arabic: textbooks, news, Wikipedia and formal writing.
 
 KNOWN ISSUES
 • "I don't see the Tashkeel icon in my toolbar" — Chrome sometimes hides newly installed extensions. Click the puzzle-piece icon at the top right and pin Tashkeel to the toolbar.
@@ -28,4 +28,4 @@ Tashkeel is free, always will be, and open source: github.com/GiladAmar/Tashkeel
 
 If it helps you, you can support further development at paypal.me/GiladAmar. If not, no worries.
 
-Credit where it's due: the diacritization model is Shakkala by Ahmad Barqawi (github.com/Barqawiz/Shakkala), a character-level BiLSTM for Arabic text vocalization, used here under the MIT license and converted to run in the browser with TensorFlow.js. Thank you — it's a really cool and original use of machine learning.
+Credit where it's due: the diacritization model is CATT, the Character-based Arabic Tashkeel Transformer (github.com/abjadai/catt), used under the Apache 2.0 license and converted to run in the browser with TensorFlow.js. Versions up to 1.1 used Shakkala by Ahmad Barqawi (github.com/Barqawiz/Shakkala). Thank you to both projects.

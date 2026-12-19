@@ -1,14 +1,14 @@
-// Modular tfjs imports: only core + layers + backends, instead of the
+// Modular tfjs imports: only core + backends, instead of the
 // full @tensorflow/tfjs bundle (converters, data, vis, ...).
 import * as tf from '@tensorflow/tfjs-core';
 import {setWasmPaths} from '@tensorflow/tfjs-backend-wasm';
 import '@tensorflow/tfjs-backend-webgl';
 import '@tensorflow/tfjs-backend-cpu';
-import {loadLayersModel} from '@tensorflow/tfjs-layers';
+import {loadCattModel} from './catt_model.mjs';
 import {diacritize, diacritize_batch, chunkSegments} from './text_encoding.mjs';
 
 // WASM (SIMD) is the primary backend: benchmarked 12-35x faster than the
-// plain CPU backend on this BiLSTM, predictable across machines, and immune
+// plain CPU backend (on the previous model), predictable across machines, and immune
 // to the WebGL texture-upload failure class. WebGL remains the fallback.
 async function pick_backend() {
     setWasmPaths(chrome.runtime.getURL('wasm/'));
@@ -39,7 +39,7 @@ async function pick_backend() {
 
 async function load_model() {
     await pick_backend();
-    const model = await loadLayersModel(chrome.runtime.getURL("model/model.json"));
+    const model = await loadCattModel(tf, chrome.runtime.getURL('model/'));
     // Warm-up: the first predict compiles kernels/shaders; pay that cost at
     // load time instead of on the user's first click.
     await diacritize(tf, model, 'ا');
@@ -48,7 +48,7 @@ async function load_model() {
 
 // Lazy + memoized: the service worker wakes for plenty of model-free work
 // (Remove tashkeel, opening the paste page, frame probes) and must not pay
-// backend init + 10MB of weights + warm-up for those. The add-tashkeel call
+// backend init + ~19MB of weights + warm-up for those. The add-tashkeel call
 // sites prefetch so the model loads while the content script collects text.
 let modelPromise = null;
 function getModel() {

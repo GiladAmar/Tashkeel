@@ -1,16 +1,17 @@
 // Accuracy benchmark for the extension's diacritizer, and for candidate
 // replacement models.
 //
-// 1. Runs the SHIPPED model (float16-quantized, exactly as `npm run build`
-//    packages it) through the extension's real pipeline (diacritize_batch:
-//    windowing + segment packing) on every test set, and writes its output to
-//    eval/predictions/shakkala/<set>.txt.
+// 1. Runs the SHIPPED model (model/, exactly as `npm run build` packages it)
+//    through the extension's real pipeline (diacritize_batch: windowing +
+//    segment packing + chunking) on every test set, and writes its output to
+//    eval/predictions/extension/<set>.txt. (predictions/shakkala/ holds the
+//    output of the previous engine, kept as the baseline.)
 // 2. Scores every eval/predictions/<model>/<set>.txt against the gold set
 //    (candidate models' predictions are produced by eval/candidates/*.py),
 //    prints a table and writes eval/results.json.
 //
 // Usage:
-//   node eval/run_eval.mjs              # predict with Shakkala, then score all
+//   node eval/run_eval.mjs              # predict with the extension, then score all
 //   node eval/run_eval.mjs --score-only # only score existing predictions
 import {readFile, writeFile, mkdir, readdir} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
@@ -40,25 +41,18 @@ async function readLines(path) {
     return lines;
 }
 
-/** Load the float16 model the extension ships and run every set through it. */
-async function predictShakkala() {
+/** Load the model the extension ships and run every set through it. */
+async function predictExtension() {
     const tf = await import('@tensorflow/tfjs-core');
     await import('@tensorflow/tfjs-backend-wasm');
-    const {loadLayersModel} = await import('@tensorflow/tfjs-layers');
-    const {readModelArtifacts, quantizeToFloat16} = await import('../scripts/quantize_model.mjs');
+    const {loadModelFromDisk} = await import('../scripts/model_loader.mjs');
     const {diacritize_batch, chunkSegments} = await import('../text_encoding.mjs');
 
     if (!await tf.setBackend('wasm')) throw new Error('wasm backend unavailable');
     await tf.ready();
-    const raw = await readModelArtifacts(join(repoRoot, 'model'));
-    const {modelJSON, weightData} = quantizeToFloat16(raw.modelJSON, raw.weightData);
-    const model = await loadLayersModel(tf.io.fromMemory({
-        modelTopology: modelJSON.modelTopology,
-        weightSpecs: modelJSON.weightsManifest.flatMap(g => g.weights),
-        weightData,
-    }));
+    const model = await loadModelFromDisk(join(repoRoot, 'model'));
 
-    const outDir = join(evalDir, 'predictions', 'shakkala');
+    const outDir = join(evalDir, 'predictions', 'extension');
     await mkdir(outDir, {recursive: true});
     for (const set of Object.keys(SETS)) {
         const inputs = (await readLines(join(evalDir, 'data', `${set}.txt`))).map(stripForInput);
@@ -71,7 +65,7 @@ async function predictShakkala() {
             out.push(...results);
         }
         await writeFile(join(outDir, `${set}.txt`), out.join('\n') + '\n');
-        console.log(`shakkala: ${set} predicted in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+        console.log(`extension: ${set} predicted in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
     }
 }
 
@@ -112,7 +106,7 @@ function formatTables(results) {
 }
 
 if (!process.argv.includes('--score-only'))
-    await predictShakkala();
+    await predictExtension();
 const results = await scoreAll();
 await writeFile(join(evalDir, 'results.json'), JSON.stringify(results, null, 2) + '\n');
 console.log(formatTables(results));

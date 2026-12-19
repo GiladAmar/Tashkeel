@@ -14,5 +14,5 @@ tests/fixtures/*
 # Arabic model build: the Shakkala clone and venv are not kept (see arabic_model_build/README.md)
 arabic_model_build/Shakkala/
 arabic_model_build/.venv/
-# CATT PyTorch weights from the other prototype (unused by the tfjs/Shakkala path)
+# CATT PyTorch weights from the other prototype (the extension uses the converted model/)
 models

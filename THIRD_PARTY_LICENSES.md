@@ -1,21 +1,34 @@
 # Third-party licenses
 
-## Shakkala — Arabic diacritization model
+## CATT — Arabic diacritization model
 
-The Arabic tashkeel model shipped in `model/` (`model.json` + weight shards) is
-derived from the pretrained **Shakkala** model (`version=3`), converted from its
-original Keras format to TensorFlow.js. The input/output dictionaries embedded in
-`arabic_dict.mjs` are likewise derived from Shakkala's `input_vocab_to_int` and
-`output_int_to_vocab` tables.
+The Arabic tashkeel model shipped in `model/` (`weights_manifest.json` + weight
+shards) is the **CATT encoder-only** model (`best_eo_mlm_ns_epoch_193`),
+converted from the ONNX export in CATT's v2 GitHub release to tfjs's weights
+format and quantized to 8 bits per weight by
+`arabic_model_build/catt/convert_catt.py`. The forward pass (`catt_model.mjs`)
+and the character/class tables (`text_encoding.mjs`) re-implement CATT's
+architecture and tokenizer.
 
-- Project: Shakkala — Arabic text vocalization
-- Source: https://github.com/Barqawiz/Shakkala
-- Copyright (c) 2017 Shakkala Project / Ahmad Barqawi
-- License: MIT (covers both the code and the bundled model weights)
-- Citation: "Shakkala, Arabic text vocalization, Barqawi & Zerrouki"
+- Project: CATT — Character-based Arabic Tashkeel Transformer
+- Source: https://github.com/abjadai/catt
+- Paper: "CATT: Character-based Arabic Tashkeel Transformer", arXiv:2407.03236 (2024)
+- License: Apache License 2.0 (the repository moved from CC-BY-NC to Apache 2.0;
+  the released model weights are distributed under it)
+- Modifications: weights converted from ONNX and quantized (uint8, per tensor);
+  inference re-implemented in TensorFlow.js.
 
-The full MIT license text ships next to the model as `model/LICENSE-Shakkala.md`.
-See `docs/SHAKKALA_MODEL.md` for the model's I/O contract and conversion provenance.
+The full Apache 2.0 license text ships next to the model as
+`model/LICENSE-CATT.txt`. See `docs/CATT_MODEL.md` for the model's I/O contract.
+
+## Shakkala — previous model (no longer shipped)
+
+Versions up to 1.1 shipped the **Shakkala** model (MIT, Copyright (c) 2017
+Shakkala Project / Ahmad Barqawi, https://github.com/Barqawiz/Shakkala). Its
+conversion tooling is kept in `arabic_model_build/` for reference, and its
+predictions remain in `eval/predictions/shakkala/` as the accuracy baseline.
+
+Shakkala's license, for the files kept in `arabic_model_build/`:
 
 ```
 MIT License

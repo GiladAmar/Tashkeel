@@ -1,0 +1,776 @@
+{
+ "format": "catt-eo-weights",
+ "config": {
+  "d_model": 512,
+  "n_head": 16,
+  "n_layers": 6,
+  "max_len": 1024,
+  "n_classes": 18
+ },
+ "weightsManifest": [
+  {
+   "paths": [
+    "group1-shard1of5.bin",
+    "group1-shard2of5.bin",
+    "group1-shard3of5.bin",
+    "group1-shard4of5.bin",
+    "group1-shard5of5.bin"
+   ],
+   "weights": [
+    {
+     "name": "tok_emb",
+     "shape": [
+      41,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -1.4004229307174683,
+      "scale": 0.009599776828990263
+     }
+    },
+    {
+     "name": "l0.attn.w_q",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -1.2172629833221436,
+      "scale": 0.009832976378646552
+     }
+    },
+    {
+     "name": "l0.attn.w_k",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -1.0117578506469727,
+      "scale": 0.008402547181821337
+     }
+    },
+    {
+     "name": "l0.attn.w_v",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.49633100628852844,
+      "scale": 0.003867730323006125
+     }
+    },
+    {
+     "name": "l0.attn.w_o",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.36044541001319885,
+      "scale": 0.002845908847509646
+     }
+    },
+    {
+     "name": "l0.ffn.w1",
+     "shape": [
+      512,
+      2048
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.22974777221679688,
+      "scale": 0.0017903783157760022
+     }
+    },
+    {
+     "name": "l0.ffn.w2",
+     "shape": [
+      2048,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.6536728143692017,
+      "scale": 0.004776836376564175
+     }
+    },
+    {
+     "name": "l0.ffn.b1",
+     "shape": [
+      2048
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l0.ffn.b2",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l0.norm1.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l0.norm1.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l0.norm2.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l0.norm2.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l1.attn.w_q",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.4014827013015747,
+      "scale": 0.003105262798421523
+     }
+    },
+    {
+     "name": "l1.attn.w_k",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.3515366315841675,
+      "scale": 0.0027285705594455494
+     }
+    },
+    {
+     "name": "l1.attn.w_v",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.21379297971725464,
+      "scale": 0.0016086355143902348
+     }
+    },
+    {
+     "name": "l1.attn.w_o",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.176476389169693,
+      "scale": 0.0015367578642041075
+     }
+    },
+    {
+     "name": "l1.ffn.w1",
+     "shape": [
+      512,
+      2048
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.20466122031211853,
+      "scale": 0.0017341052200279983
+     }
+    },
+    {
+     "name": "l1.ffn.w2",
+     "shape": [
+      2048,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.4830818474292755,
+      "scale": 0.004265613532533833
+     }
+    },
+    {
+     "name": "l1.ffn.b1",
+     "shape": [
+      2048
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l1.ffn.b2",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l1.norm1.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l1.norm1.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l1.norm2.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l1.norm2.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l2.attn.w_q",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.3577180504798889,
+      "scale": 0.0030638125597261916
+     }
+    },
+    {
+     "name": "l2.attn.w_k",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.32729199528694153,
+      "scale": 0.0025633291870939966
+     }
+    },
+    {
+     "name": "l2.attn.w_v",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.203025683760643,
+      "scale": 0.0015021592962975595
+     }
+    },
+    {
+     "name": "l2.attn.w_o",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.18456663191318512,
+      "scale": 0.001423392751637627
+     }
+    },
+    {
+     "name": "l2.ffn.w1",
+     "shape": [
+      512,
+      2048
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.39244917035102844,
+      "scale": 0.002726989750768624
+     }
+    },
+    {
+     "name": "l2.ffn.w2",
+     "shape": [
+      2048,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -1.4103286266326904,
+      "scale": 0.011153406722872865
+     }
+    },
+    {
+     "name": "l2.ffn.b1",
+     "shape": [
+      2048
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l2.ffn.b2",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l2.norm1.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l2.norm1.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l2.norm2.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l2.norm2.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l3.attn.w_q",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.28980380296707153,
+      "scale": 0.0022815837579614976
+     }
+    },
+    {
+     "name": "l3.attn.w_k",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.27556583285331726,
+      "scale": 0.002363600684147255
+     }
+    },
+    {
+     "name": "l3.attn.w_v",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.18948249518871307,
+      "scale": 0.001500661525071836
+     }
+    },
+    {
+     "name": "l3.attn.w_o",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.1897125244140625,
+      "scale": 0.0015062594530629177
+     }
+    },
+    {
+     "name": "l3.ffn.w1",
+     "shape": [
+      512,
+      2048
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.24577417969703674,
+      "scale": 0.0017091013637243534
+     }
+    },
+    {
+     "name": "l3.ffn.w2",
+     "shape": [
+      2048,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.641887366771698,
+      "scale": 0.004545423330045214
+     }
+    },
+    {
+     "name": "l3.ffn.b1",
+     "shape": [
+      2048
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l3.ffn.b2",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l3.norm1.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l3.norm1.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l3.norm2.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l3.norm2.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l4.attn.w_q",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.2630128264427185,
+      "scale": 0.0020885360007192573
+     }
+    },
+    {
+     "name": "l4.attn.w_k",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.2663038969039917,
+      "scale": 0.0020338571539112167
+     }
+    },
+    {
+     "name": "l4.attn.w_v",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.19778861105442047,
+      "scale": 0.0015226371148053337
+     }
+    },
+    {
+     "name": "l4.attn.w_o",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.21415959298610687,
+      "scale": 0.001547579379642711
+     }
+    },
+    {
+     "name": "l4.ffn.w1",
+     "shape": [
+      512,
+      2048
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.21585841476917267,
+      "scale": 0.0016634748846876856
+     }
+    },
+    {
+     "name": "l4.ffn.w2",
+     "shape": [
+      2048,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.37672433257102966,
+      "scale": 0.003500288958642997
+     }
+    },
+    {
+     "name": "l4.ffn.b1",
+     "shape": [
+      2048
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l4.ffn.b2",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l4.norm1.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l4.norm1.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l4.norm2.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l4.norm2.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l5.attn.w_q",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.3019983172416687,
+      "scale": 0.002237328010446885
+     }
+    },
+    {
+     "name": "l5.attn.w_k",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.2509353756904602,
+      "scale": 0.0021574223742765537
+     }
+    },
+    {
+     "name": "l5.attn.w_v",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.18536996841430664,
+      "scale": 0.0014633446931838988
+     }
+    },
+    {
+     "name": "l5.attn.w_o",
+     "shape": [
+      512,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.20319929718971252,
+      "scale": 0.0016127287172803691
+     }
+    },
+    {
+     "name": "l5.ffn.w1",
+     "shape": [
+      512,
+      2048
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.2017979770898819,
+      "scale": 0.0016047245147181493
+     }
+    },
+    {
+     "name": "l5.ffn.w2",
+     "shape": [
+      2048,
+      512
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -0.8925957083702087,
+      "scale": 0.0066838939984639485
+     }
+    },
+    {
+     "name": "l5.ffn.b1",
+     "shape": [
+      2048
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l5.ffn.b2",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l5.norm1.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l5.norm1.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l5.norm2.gamma",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "l5.norm2.beta",
+     "shape": [
+      512
+     ],
+     "dtype": "float32"
+    },
+    {
+     "name": "cls.w",
+     "shape": [
+      512,
+      18
+     ],
+     "dtype": "float32",
+     "quantization": {
+      "dtype": "uint8",
+      "min": -1.4964717626571655,
+      "scale": 0.012084621074152927
+     }
+    },
+    {
+     "name": "cls.b",
+     "shape": [
+      18
+     ],
+     "dtype": "float32"
+    }
+   ]
+  }
+ ]
+}
