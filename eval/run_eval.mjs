@@ -4,7 +4,8 @@
 // 1. Runs the SHIPPED model (model/, exactly as `npm run build` packages it)
 //    through the extension's real pipeline (diacritize_batch: windowing +
 //    segment packing + chunking) on every test set, and writes its output to
-//    eval/predictions/extension/<set>.txt. (predictions/shakkala/ holds the
+//    eval/predictions/extension/<set>.txt (not committed: regenerated in a
+//    few minutes; its scores are in results.json). (predictions/shakkala/ holds the
 //    output of the previous engine, kept as the baseline.)
 // 2. Scores every eval/predictions/<model>/<set>.txt against the gold set
 //    (candidate models' predictions are produced by dev/candidates/*.py),

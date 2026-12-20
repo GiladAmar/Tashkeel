@@ -106,7 +106,8 @@ forgives the second case.
   scored fairly. Any reference word a model loses counts as wrong.
 - `run_eval.mjs`: runs the extension's shipped model (`model/catt_eo_int8.onnx`
   on ONNX Runtime Web's wasm engine, as the extension does) through its real
-  `diacritize_batch` / `chunkSegments` path into `predictions/extension/`,
+  `diacritize_batch` / `chunkSegments` path into `predictions/extension/`
+  (not committed; `npm run eval` regenerates it in a few minutes),
   then scores every `predictions/<model>/` directory.
 - `../dev/candidates/predict_*.py`: run the
   candidate models from their released ONNX exports with onnxruntime. The
