@@ -8,7 +8,7 @@
 // Run with: npm run test:e2e
 import {test, describe, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile, writeFile, mkdtemp, cp} from 'node:fs/promises';
+import {readFile, writeFile, mkdtemp, cp, rename} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
@@ -38,7 +38,7 @@ if (missing && process.env.CI)
     throw new Error(`e2e cannot run on CI: ${missing}`);
 
 describe('extension end-to-end in Chrome', {skip: missing}, () => {
-    let browser, server, sw, origin;
+    let browser, server, sw, origin, extDir;
 
     // -- shared Chrome-driving helpers -------------------------------------
 
@@ -176,7 +176,7 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         // The shipped extension has only activeTab (granted by a real user
         // gesture, which automation cannot produce), so the test copy gets
         // host_permissions for the local origin instead.
-        const extDir = await mkdtemp(join(tmpdir(), 'tashkeel-e2e-'));
+        extDir = await mkdtemp(join(tmpdir(), 'tashkeel-e2e-'));
         await cp(DIST, extDir, {recursive: true});
         const manifest = JSON.parse(await readFile(join(extDir, 'manifest.json'), 'utf8'));
         manifest.host_permissions = [`${origin}/*`];
@@ -551,6 +551,43 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
                 Object.defineProperty(chrome.runtime, 'getContexts',
                     {value: globalThis.__realGetContexts, configurable: true, writable: true});
             });
+        }
+    });
+
+    test('a model that fails to load reports an error, and the next use recovers', async () => {
+        // Inference runs in ORT's proxy worker, so a load failure has to cross
+        // worker, offscreen document and service worker; losing it on the way
+        // would leave the page waiting forever.
+        const model = join(extDir, 'model', 'catt_eo_int8.onnx');
+        const page = await browser.newPage();
+        /** Run the paste page once; resolves when it finishes, rejects if it hangs. */
+        const run = async () => {
+            await page.evaluate((text) => {
+                document.getElementById('input').value = text;
+                document.getElementById('run').click();
+            }, 'ذهب الطالب');
+            await page.waitForFunction(() => !document.getElementById('run').disabled, {timeout: 30000});
+            return page.evaluate(() => ({
+                status: document.getElementById('status').textContent,
+                output: document.getElementById('output').value,
+            }));
+        };
+        try {
+            await page.goto(sw.url().replace('background.js', 'paste.html'));
+            await closeHost();
+            await rename(model, `${model}.away`);
+            try {
+                const failed = await run();
+                assert.match(failed.status, /^Failed: /, 'the failure must be shown');
+                assert.equal(failed.output, '');
+            } finally {
+                await rename(`${model}.away`, model);
+            }
+            const recovered = await run();
+            assert.equal(recovered.status, '');
+            assert.match(recovered.output, /[\u064B-\u0652]/, 'the failed load must not be remembered');
+        } finally {
+            await page.close();
         }
     });
 
