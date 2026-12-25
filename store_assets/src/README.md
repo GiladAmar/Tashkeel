@@ -8,14 +8,15 @@ work without re-discovering it.
 ## What's in the parent folder
 
 - `store-description.txt` — Chrome Web Store listing description (plain text,
-  no markdown). Feature claims come from CHANGELOG.md; the measured
-  numbers (~0.8 s first marks, ~6 s / thousands of marks for a news homepage,
-  12 MB install) come from the e2e benchmarks recorded there. Update these if
-  performance changes.
+  no markdown). Feature claims come from CHANGELOG.md. The numbers on
+  screenshot 5: first marks 0.15–0.6 s, measured on 2026-12-25 in the real
+  extension (headless Chromium, 4 cores, so 2 threads); ~87% is the learner
+  sentences' word accuracy in `eval/README.md`; 18 MB is the zip. No whole-page
+  time is claimed: 10,800 marks took 12–16 s on that machine.
 - `screenshot-1..5.png` — 1280×800, 24-bit PNG, **no alpha** (store rejects
   alpha in screenshots; icons may keep alpha).
-  1. Hero: real Arabic news main headline before/after (navy brand background)
-  2. Whole-page mode: Arabic Wikipedia "اللغة العربية" before/after + magnifier lens
+  1. Hero: a neutral news headline before/after (navy brand background)
+  2. Whole-page mode: a neutral local article before/after + magnifier lens
   3. Invocation methods over the dotted news page (menu, keycaps, icon callout)
   4. Paste page with real dotted output + 1-2-3 steps
   5. Privacy/speed card grid with the measured stats
@@ -26,6 +27,23 @@ work without re-discovering it.
   embeds and the GIF for the README, Reddit and social posts.
 - `icons/alif_{16,32,48,128,512}.png` — the extension/store icon.
   Adopt in the extension with `cp store_assets/icons/alif_{16,32,48,128}.png images/`.
+
+## Quick rebuild of everything (offline)
+
+No live site is needed. From the repo root, after `npm run build`:
+
+```
+npm i --no-save sharp
+node store_assets/src/capture-offline.mjs     # shots 1, 2, 4
+node store_assets/src/capture-shot3-bg.mjs    # shot 3
+for n in 1 2 3 4 5; do node store_assets/src/compose.mjs store_assets/src/shot$n.html store_assets/screenshot-$n.png; done
+node store_assets/src/capture-demo.mjs && cp store_assets/src/raw/demo.{mp4,gif} store_assets/
+```
+
+The scripts print the text they captured. Proofread it: the model still gets some
+case endings wrong, and the samples were chosen to come out right. The live-site
+scripts below (`capture.mjs`, `capture2.mjs`, `capture3.mjs`) are no longer used
+by any screenshot.
 
 ## How the pipeline works (three stages)
 

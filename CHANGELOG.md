@@ -13,13 +13,15 @@
 - **Much faster.** The model now runs on ONNX Runtime's WebAssembly engine,
   with several CPU threads, in a dedicated background page. Measured in Chrome
   (`dev/bench/README.md`): a short selection takes ~15–25 ms instead of ~0.8 s,
-  and a long news page ~4–5 s instead of ~37 s. The first lines of a page
-  appear within moments of the click.
+  and a long news page ~4–7 s instead of ~37 s, depending on the number of CPU
+  cores. The first lines of a page appear within moments of the click.
 - Still entirely on your device and offline. The model inside the extension
   grows from about 5 MB to about 19 MB, plus the 15 MB WebAssembly engine.
 - New permission: **offscreen**, for that background page (no new access to
   any website; it shows no install warning). It closes itself after a few
   idle minutes to free memory.
+- The paste page has a link for rating Tashkeel on the Web Store, like the
+  toolbar icon's right-click menu.
 - Text in Arabic **presentation forms** (often what copying from a PDF
   gives) now gets marks; it used to be left bare. Joined signs such as ﷲ and ﻻ
   are written out as letters, so each letter can carry its mark, and vowel

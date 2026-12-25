@@ -15,7 +15,7 @@ PRIVATE AND FAST
 • The extension loads only when you invoke it, and frees its memory again a few minutes after you stop using it. It does not touch pages you don't use it on.
 • Running it again on the same page (say, after an infinite-scroll site loads more articles) processes only the new text, in a fraction of the time.
 
-Version 1.2 switched to a new, more accurate model: in our tests it gets about half as many words wrong as before, both on everyday learner sentences and on news text — and it is also much faster: a short selection is done in a few hundredths of a second, a whole news page in a few seconds. It is not perfect — grammatical case endings (the last vowel of a word) are still the most common mistake — but it performs well on Modern Standard Arabic: textbooks, news, Wikipedia and formal writing.
+Version 1.2 switched to a new, more accurate model: in our tests it gets about half as many words wrong as before, both on everyday learner sentences and on news text — and it is also much faster: a short selection is done in a few hundredths of a second, and on a long page the first lines appear in under a second. It is not perfect — grammatical case endings (the last vowel of a word) are still the most common mistake — but it performs well on Modern Standard Arabic: textbooks, news, Wikipedia and formal writing.
 
 KNOWN ISSUES
 • "I don't see the Tashkeel icon in my toolbar" — Chrome sometimes hides newly installed extensions. Click the puzzle-piece icon at the top right and pin Tashkeel to the toolbar.
