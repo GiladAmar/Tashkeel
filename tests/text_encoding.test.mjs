@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadModelFromDisk} from '../scripts/model_loader.mjs';
-import {MAX_INPUT, remove_tashkeel, tokenize, split_windows, diacritize, diacritize_batch, LETTER_ID} from '../text_encoding.mjs';
+import {MAX_INPUT, remove_tashkeel, split_presentation_forms, tokenize, split_windows, diacritize, diacritize_batch, LETTER_ID} from '../text_encoding.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TASHKEEL = /[ً-ْ]/;
@@ -44,6 +44,22 @@ describe('tokenize', () => {
         assert.equal(remove_tashkeel('\uFB56\uFEAA\uFEAD'), 'پدر', 'Persian forms too, so the word joins up');
         for (const sign of ['\uFDFA', '\uFDFB', '\uFDFC', '\uFD3E', '\uFE76']) // phrases, rial, bracket, spacing mark
             assert.equal(remove_tashkeel(sign), sign);
+    });
+
+    test('mark glyphs after a letter are ordinary marks; standing alone they are kept', () => {
+        assert.equal(split_presentation_forms('ك\uFE76ت\uFE77ب\uFE7E'), 'كَتَبْ', 'spacing and tatweel variants');
+        assert.equal(split_presentation_forms('م\uFE7C\uFE76'), 'م\u0651\u064E', 'two glyphs on one letter');
+        assert.equal(split_presentation_forms('م\uFC60 م\uFCF2'), 'م\u064E\u0651 م\u064E\u0651', 'shadda pairs');
+        assert.equal(remove_tashkeel('\uFEDB\uFE76\uFE98\uFE77\uFE90'), 'كتب', 'with positional letters');
+        for (const lesson of ['الفتحة (\uFE77)', 'الفتحة \uFE76', '\u0640\uFE76']) // illustrations, not vowels
+            assert.equal(remove_tashkeel(lesson), lesson);
+        // every compatibility form that carries only marks is covered
+        for (let cp = 0xFB50; cp <= 0xFEFC; cp++) {
+            const c = String.fromCodePoint(cp);
+            if (cp > 0xFDFF && cp < 0xFE70) continue; // not Arabic
+            if (/^[ \u0640]\p{M}+$/u.test(c.normalize('NFKC')))
+                assert.match(split_presentation_forms('ب' + c), /^ب\p{M}+$/u, `U+${cp.toString(16)}`);
+        }
     });
 
     test('decomposed hamza/madda compose with their letter; the mark goes after the combining char', () => {
@@ -154,6 +170,8 @@ describe('end-to-end with the real model', () => {
         const forms = [...letters].map(c => toForm.get(c) ?? c).join('');
         assert.equal(forms.normalize('NFKC'), letters);
         assert.equal(await diacritize(model, forms), await diacritize(model, letters));
+        // the same words already vocalised with mark glyphs, which used to split them
+        assert.equal(await diacritize(model, 'ذ\uFE77ه\uFE77ب\uFE77ت\uFE7E إلى المدر\uFE77سة صباحا'), await diacritize(model, letters));
         // word ligatures: one glyph for Allah and for Muhammad
         assert.equal(await diacritize(model, 'عبد \uFDF2 بن \uFDF4'), await diacritize(model, 'عبد الله بن محمد'));
     });

@@ -69,7 +69,9 @@ after 5 idle minutes, releasing its memory; reloading takes ~0.5 s.
   Arabic presentation forms (U+FB50–FDFF, U+FE70–FEFC; text copied from some
   PDFs) are replaced by their NFKC letters, in the output too, so that every
   letter of a ligature (ﻻ, ﷲ) carries its own mark and the word still joins up.
-  Whole-phrase signs (ﷺ), the rial sign and spacing marks stay untouched.
+  Marks stored as glyphs (U+FE70–FE7F, U+FC5E–FC63, U+FCF2–FCF4) count as marks
+  after a letter and stay untouched on their own. Whole-phrase signs (ﷺ) and
+  the rial sign stay untouched.
 - The model only ever saw bare letters and single spaces. Characters that sit
   inside a word (tatweel, superscript alef, soft hyphen, zero-width and bidi
   controls, annotation marks) are skipped without breaking the word. Any other

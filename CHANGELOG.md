@@ -22,7 +22,8 @@
   idle minutes to free memory.
 - Text in Arabic **presentation forms** (often what copying from a PDF
   gives) now gets marks; it used to be left bare. Joined signs such as ﷲ and ﻻ
-  are written out as letters, so each letter can carry its mark.
+  are written out as letters, so each letter can carry its mark, and vowel
+  marks stored as separate characters no longer split words.
 - Needs Chrome 116 or later (older versions lack parts of the background-page
   support the new engine uses).
 - The paste page stays responsive while a long text is being processed.

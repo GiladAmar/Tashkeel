@@ -42,6 +42,13 @@ LETTER_ID.set('\u06CC', LETTER_ID.get('ي'));
 const PRESENTATION_RE_G = /[\uFB50-\uFDFF\uFE70-\uFEFC]/g;
 /** Letters (and marks) only: no space, tatweel or symbol. */
 const LETTERS_ONLY_RE = /^(?!.*\u0640)[\p{L}\p{M}]+$/u;
+// Vowel marks stored as glyphs of their own: each decomposes to a space or a
+// tatweel plus the mark(s). U+FC5E-FC63 and U+FCF2-FCF4 are shadda pairs.
+const MARK_FORM = '\\uFC5E-\\uFC63\\uFCF2-\\uFCF4\\uFE70-\\uFE72\\uFE74\\uFE76-\\uFE7F';
+const MARK_FORM_RE_G = new RegExp(`[${MARK_FORM}]`, 'g');
+/** An Arabic letter (not tatweel) with all the marks and mark glyphs after it. */
+const MARKED_LETTER_RE_G = new RegExp(
+    `[\\u0620-\\u063F\\u0641-\\u064A\\u0671-\\u06D3][\\p{M}${MARK_FORM}]*[${MARK_FORM}]`, 'gu');
 const RIAL_SIGN = '\uFDFC'; // a currency symbol, though it decomposes to letters
 
 /**
@@ -49,7 +56,11 @@ const RIAL_SIGN = '\uFDFC'; // a currency symbol, though it decomposes to letter
  * longer ligatures such as U+FDF2 (Allah), so that each letter can carry its
  * own mark. Every form in the text is converted, Persian ones included, since
  * a plain letter does not join up with a fixed glyph beside it. Whole-phrase
- * signs (U+FDFA, U+FDFB), the rial sign and spacing marks stay as they are.
+ * signs (U+FDFA, U+FDFB) and the rial sign stay as they are.
+ *
+ * Mark glyphs become ordinary marks only right after a letter. One standing
+ * alone is page content (a lesson showing what a fatha looks like), and as an
+ * ordinary mark it would be stripped.
  * @param {string} text
  * @returns {string}
  */
@@ -57,7 +68,8 @@ function split_presentation_forms(text) {
     return text.replace(PRESENTATION_RE_G, c => {
         const letters = c.normalize('NFKC');
         return c !== RIAL_SIGN && LETTERS_ONLY_RE.test(letters) ? letters : c;
-    });
+    }).replace(MARKED_LETTER_RE_G, run =>
+        run.replace(MARK_FORM_RE_G, c => c.normalize('NFKC').replace(/[ \u0640]/g, '')));
 }
 
 // Output classes: <PAD> <BOS> <EOS> <NT> <SD> <SDD> <SF> <SFF> <SK> <SKK>

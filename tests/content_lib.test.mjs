@@ -27,6 +27,9 @@ describe('isMostlyDiacritized', () => {
     test('unvocalised Arabic is not skipped', () => {
         assert.equal(isMostlyDiacritized('وقالت مجلة نيوزويك إن الوضع عادي'), false);
     });
+    test('marks stored as separate glyphs count as marks', () => {
+        assert.equal(isMostlyDiacritized('ك\uFE77ت\uFE77ب\uFE77'), true);
+    });
     test('fully vocalised Arabic is skipped', () => {
         assert.equal(isMostlyDiacritized('وَقَالَتْ مَجَلَّةُ'), true);
     });
