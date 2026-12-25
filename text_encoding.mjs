@@ -5,9 +5,9 @@
 // characters inside a word that are not letters (tatweel, format controls)
 // are skipped, and every other character CATT does not know (punctuation,
 // digits, Latin, newlines, most Persian letters...) acts as a word break.
-// Presentation-form glyphs (PDF copy/paste) are read as their letters.
 // Both are re-emitted verbatim, so output always round-trips to the input
-// once the marks are stripped.
+// once the marks are stripped. The one exception: presentation-form glyphs
+// (PDF copy/paste) come out as plain letters (split_presentation_forms).
 
 // ---- Vocabulary (CATT's TashkeelTokenizer, Buckwalter-based) -------------
 
@@ -36,24 +36,28 @@ LETTER_ID.set('ٱ', LETTER_ID.get('ا'));
 LETTER_ID.set('\u06A9', LETTER_ID.get('ك'));
 LETTER_ID.set('\u06CC', LETTER_ID.get('ي'));
 
-// Arabic presentation forms (U+FB50-FDFF, U+FE70-FEFF): positional glyph
-// codes that text copied from some PDFs and legacy pages uses instead of
-// letters. Without this every such character was a word break, so the text
-// got no marks at all. Each form is read as its NFKC letter(s) for the
-// model; the page's own character is kept and the mark goes after it (marks
-// render on these glyphs like on letters). Only forms that are one letter,
-// or the lam-alef ligatures (two letters, both marks after the one glyph),
-// are mapped: longer ligatures (e.g. U+FDF2 for Allah) stay untouched, since
-// several letters' marks on one glyph would be unreadable.
-/** Presentation-form character -> model input ids (1 or 2). */
-const PRESENTATION_IDS = new Map();
-for (const [lo, hi] of [[0xFB50, 0xFDFF], [0xFE70, 0xFEFC]]) {
-    for (let cp = lo; cp <= hi; cp++) {
-        const letters = [...String.fromCodePoint(cp).normalize('NFKC')];
-        const lamAlef = cp >= 0xFEF5 && cp <= 0xFEFC;
-        if (letters.length !== (lamAlef ? 2 : 1) || !letters.every(c => LETTER_ID.has(c))) continue;
-        PRESENTATION_IDS.set(String.fromCodePoint(cp), letters.map(c => LETTER_ID.get(c)));
-    }
+// Arabic presentation forms (U+FB50-FDFF, U+FE70-FEFC): positional glyph codes
+// and ligatures that text copied from some PDFs and legacy pages uses instead
+// of letters.
+const PRESENTATION_RE_G = /[\uFB50-\uFDFF\uFE70-\uFEFC]/g;
+/** Letters (and marks) only: no space, tatweel or symbol. */
+const LETTERS_ONLY_RE = /^(?!.*\u0640)[\p{L}\p{M}]+$/u;
+const RIAL_SIGN = '\uFDFC'; // a currency symbol, though it decomposes to letters
+
+/**
+ * Turn presentation forms into plain letters: positional glyphs, lam-alef, and
+ * longer ligatures such as U+FDF2 (Allah), so that each letter can carry its
+ * own mark. Every form in the text is converted, Persian ones included, since
+ * a plain letter does not join up with a fixed glyph beside it. Whole-phrase
+ * signs (U+FDFA, U+FDFB), the rial sign and spacing marks stay as they are.
+ * @param {string} text
+ * @returns {string}
+ */
+function split_presentation_forms(text) {
+    return text.replace(PRESENTATION_RE_G, c => {
+        const letters = c.normalize('NFKC');
+        return c !== RIAL_SIGN && LETTERS_ONLY_RE.test(letters) ? letters : c;
+    });
 }
 
 // Output classes: <PAD> <BOS> <EOS> <NT> <SD> <SDD> <SF> <SFF> <SK> <SKK>
@@ -104,8 +108,13 @@ const FIRST_CHUNK_CHARS = 300;
 // stacking marks. Superscript alef (U+0670) is orthographic and left alone.
 const TASHKEEL_RE = /[ً-ْ]/g;
 
+/**
+ * Bare text: presentation forms as plain letters, and no tashkeel.
+ * @param {string} text
+ * @returns {string}
+ */
 function remove_tashkeel(text) {
-    return text.replace(TASHKEEL_RE, '');
+    return split_presentation_forms(text).replace(TASHKEEL_RE, '');
 }
 
 // Characters that sit INSIDE a word without being a letter CATT knows:
@@ -133,12 +142,9 @@ function tokenize(chars) {
     for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
         const id = LETTER_ID.get(ch);
-        const pres = id === undefined ? PRESENTATION_IDS.get(ch) : undefined;
         if (id !== undefined) {
             ids.push(id);
             pos.push(i);
-        } else if (pres !== undefined) {
-            for (const pid of pres) { ids.push(pid); pos.push(i); } // lam-alef: two tokens, one glyph
         } else if (COMBINING_HAMZA_RE.test(ch) && ids.length && ids[last()] !== SPACE_ID) {
             const composed = LETTER_ID.get((chars[pos[last()]] + ch).normalize('NFC'));
             if (composed !== undefined) ids[last()] = composed;
@@ -228,8 +234,7 @@ async function diacritize_batch(model, texts, opts = {}) {
         batch.forEach((p, b) => ids.set(p.ids, b * len));
         const cls = await model.predictClasses(ids, batch.length, len);
         batch.forEach((p, b) => p.pos.forEach((charIdx, k) => {
-            // += : a lam-alef ligature carries both letters' marks
-            if (charIdx >= 0) marks[p.owner][charIdx] += MARKS[cls[b * len + k]] ?? '';
+            if (charIdx >= 0) marks[p.owner][charIdx] = MARKS[cls[b * len + k]] ?? '';
         }));
     }
     return bare.map((chars, ti) => chars.map((c, i) => c + marks[ti][i]).join(''));
@@ -273,7 +278,7 @@ function chunkSegments(segments, charsPerChunk = CHARS_PER_CHUNK, firstChunkChar
 }
 
 export {
-    MAX_INPUT, MARKS, LETTER_ID, PRESENTATION_IDS,
+    MAX_INPUT, MARKS, LETTER_ID, split_presentation_forms,
     remove_tashkeel, TASHKEEL_RE, tokenize, split_windows,
     diacritize, diacritize_batch, chunkSegments, CHARS_PER_CHUNK, FIRST_CHUNK_CHARS,
 };

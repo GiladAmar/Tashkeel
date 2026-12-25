@@ -457,6 +457,30 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
             'the bare rest of a partially-vocalised node must still be processed');
         await page.close();
     });
+
+    test('a page node made only of presentation forms (PDF text) is diacritized', async () => {
+        // Regression: the content script's own Arabic check knew only the
+        // plain letters, so such nodes never reached the model.
+        const page = await openFixture(`${FIXTURES[0]}?presentation`);
+        await page.evaluate(() => {
+            // positional glyphs of الكتاب, then the one-glyph ligature for Allah
+            document.body.innerHTML = '<p id="pdf">\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F \uFDF2</p>';
+        });
+        await armRun(page);
+        await invokeOn(page);
+        const read = () => page.evaluate(() => document.getElementById('pdf').textContent);
+        const deadline = Date.now() + 10000;
+        while (Date.now() < deadline && !/[\u064B-\u0652]/.test(await read()))
+            await new Promise(r => setTimeout(r, 100));
+        const out = await read();
+        assert.match(out, /[\u064B-\u0652]/, 'must receive tashkeel');
+        assert.equal(out.replace(/[\u064B-\u0652]/g, ''), 'الكتاب الله');
+        // Remove tashkeel gives the page back its original glyphs
+        await invokeOn(page, 'content_undo.js');
+        assert.equal(await read(), '\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F \uFDF2');
+        await page.close();
+    });
+
     // --- model-host lifecycle regressions ----------------------------------
     // Each of these failed against the v1.2 pre-review background.js
     // (commit 9377b70) and passes now; see the commit that added them.

@@ -1,13 +1,16 @@
 // Pure helpers for the content script — kept DOM-free so they can be unit
 // tested in Node.
 
+import {split_presentation_forms} from './text_encoding.mjs';
+
 // Arabic base letters (hamza U+0621 .. yeh U+064A). Tashkeel marks
 // (U+064B..U+0652, superscript alef U+0670) are deliberately excluded so a
 // run of bare marks does not count as Arabic content to process.
 const ARABIC_RE = /[ء-ي]/;
 
 function hasArabic(text) {
-    return ARABIC_RE.test(text);
+    // Text copied from PDFs can consist of presentation forms alone.
+    return ARABIC_RE.test(split_presentation_forms(text));
 }
 
 // Text that is already vocalised needs no work — this extension added the
@@ -18,7 +21,7 @@ function hasArabic(text) {
 // processed. Lets a re-run on an infinite-scroll page process only the
 // newly loaded content. (To force re-vocalising, use Remove tashkeel first.)
 function isMostlyDiacritized(text) {
-    const words = (text.match(/[ء-يً-ْٰ]+/g) || [])
+    const words = (split_presentation_forms(text).match(/[ء-يً-ْٰ]+/g) || [])
         .filter(w => (w.match(/[ء-ي]/g) || []).length >= 2);
     if (words.length === 0) return false;
     const dotted = words.filter(w => /[ً-ْٰ]/.test(w)).length;

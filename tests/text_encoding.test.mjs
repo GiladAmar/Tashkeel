@@ -36,16 +36,14 @@ describe('tokenize', () => {
         assert.deepEqual(ids('کتاب'), ids('كتاب'));
     });
 
-    test('presentation forms read as their letters; lam-alef ligature is two tokens on one glyph', () => {
-        const ids = t => tokenize(Array.from(t)).ids;
-        // positional forms of الكتاب (PDF copy/paste), and lam-alef ligature for لا
-        assert.deepEqual(ids('\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F'), ids('الكتاب'));
-        const {ids: la, pos} = tokenize(Array.from('\uFEFB'));
-        assert.deepEqual(la, ids('لا'));
-        assert.deepEqual(pos, [0, 0], 'both letters\' marks follow the single ligature glyph');
-        // multi-letter ligatures (U+FDF2, Allah) and Persian-only forms stay word breaks
-        assert.deepEqual(ids('\uFDF2'), []);
-        assert.deepEqual(ids('\uFB56'), []); // peh
+    test('presentation forms become plain letters, ligatures one letter each', () => {
+        assert.equal(remove_tashkeel('\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F'), 'الكتاب'); // positional glyphs
+        assert.equal(remove_tashkeel('\uFEFB'), 'لا');
+        assert.equal(remove_tashkeel('\uFDF2 \uFDF4'), 'الله محمد');
+        assert.equal(remove_tashkeel('\uFD3D'), 'ا', 'built-in tanween is stripped like any other');
+        assert.equal(remove_tashkeel('\uFB56\uFEAA\uFEAD'), 'پدر', 'Persian forms too, so the word joins up');
+        for (const sign of ['\uFDFA', '\uFDFB', '\uFDFC', '\uFD3E', '\uFE76']) // phrases, rial, bracket, spacing mark
+            assert.equal(remove_tashkeel(sign), sign);
     });
 
     test('decomposed hamza/madda compose with their letter; the mark goes after the combining char', () => {
@@ -155,10 +153,9 @@ describe('end-to-end with the real model', () => {
         }
         const forms = [...letters].map(c => toForm.get(c) ?? c).join('');
         assert.equal(forms.normalize('NFKC'), letters);
-        const out = await diacritize(model, forms);
-        assert.equal(remove_tashkeel(out), forms, 'the page\'s own glyphs are kept');
-        const expected = await diacritize(model, letters);
-        assert.equal(out.normalize('NFKC'), expected.normalize('NFKC'));
+        assert.equal(await diacritize(model, forms), await diacritize(model, letters));
+        // word ligatures: one glyph for Allah and for Muhammad
+        assert.equal(await diacritize(model, 'عبد \uFDF2 بن \uFDF4'), await diacritize(model, 'عبد الله بن محمد'));
     });
 
     test('short MSA sentences round-trip and receive tashkeel', async () => {

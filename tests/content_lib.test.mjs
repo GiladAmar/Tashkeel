@@ -11,6 +11,11 @@ describe('hasArabic', () => {
         assert.ok(hasArabic('سلام'));
         assert.ok(hasArabic('abc سلام xyz'));
     });
+    test('detects presentation forms (PDF text)', () => {
+        assert.ok(hasArabic('\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F'), 'positional glyphs of الكتاب');
+        assert.ok(hasArabic('\uFDF2') && hasArabic('\uFEFB'), 'ligatures');
+        assert.ok(!hasArabic('100 \uFDFC'), 'the rial sign is not a letter');
+    });
     test('rejects Latin, digits, and tashkeel-only text', () => {
         assert.ok(!hasArabic('hello 123'));
         assert.ok(!hasArabic('ًٌٍَُِ'));
