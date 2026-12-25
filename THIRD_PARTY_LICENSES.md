@@ -23,8 +23,8 @@ The full Apache 2.0 license text ships next to the model as
 ## ONNX Runtime Web — inference engine
 
 The model runs on ONNX Runtime's WebAssembly build (`ort/`, from the
-`onnxruntime-web` npm package; the JavaScript API is bundled into the
-offscreen document's script).
+`onnxruntime-web` npm package; the JavaScript API ships unmodified beside
+it as `ort/ort.wasm.min.mjs`).
 
 - Project: ONNX Runtime, https://github.com/microsoft/onnxruntime
 - License: MIT, Copyright (c) Microsoft Corporation. The full text ships as

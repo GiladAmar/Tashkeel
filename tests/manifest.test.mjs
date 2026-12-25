@@ -42,6 +42,14 @@ describe('manifest', () => {
         assert.equal(manifest.cross_origin_opener_policy?.value, 'same-origin');
     });
 
+    test('minimum Chrome is 116, not the offscreen API\'s 109', () => {
+        // Checked on a real Chromium 109.0.5414 build: createDocument rejects
+        // reasons ['WORKERS'] there, so 109 would install and then never load
+        // the model. 116 has getContexts and is what Nekudot ships; lower it
+        // only after testing that version for real.
+        assert.equal(manifest.minimum_chrome_version, '116');
+    });
+
     test('keyboard command is declared', () => {
         assert.ok(manifest.commands['add-tashkeel'].suggested_key.default);
     });

@@ -506,10 +506,11 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         assert.ok(r.ratio >= 0.99, `page only ${(r.ratio * 100).toFixed(1)}% dotted after a dead host`);
     });
 
-    test('Chrome 109-115 path (no runtime.getContexts) works, twice in a row', async () => {
-        // getContexts arrived in Chrome 116; below it the worker always calls
-        // createDocument and treats "single offscreen document" as "exists".
-        // The test Chrome is newer, so hide the API to exercise that path.
+    test('works without runtime.getContexts (fallback path), twice in a row', async () => {
+        // Without getContexts the worker always calls createDocument and
+        // treats "single offscreen document" as "exists". Hiding the API says
+        // nothing about older Chromes, which differ in other ways (109 rejects
+        // the WORKERS reason; see tests/manifest.test.mjs).
         await closeHost();
         await sw.evaluate(() => {
             globalThis.__realGetContexts = chrome.runtime.getContexts;
@@ -526,6 +527,41 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
                 Object.defineProperty(chrome.runtime, 'getContexts',
                     {value: globalThis.__realGetContexts, configurable: true, writable: true});
             });
+        }
+    });
+
+    test('the paste page stays responsive while a long text is processed', async () => {
+        // Regression: extension pages share one main thread, so inference on the
+        // offscreen document's own thread froze the paste page for the whole run.
+        // A 50 ms heartbeat on the page measures the longest stall.
+        await sw.evaluate(() => globalThis.__tashkeelEnsureModel()); // model load is not what we time
+        const page = await browser.newPage();
+        try {
+            await page.goto(sw.url().replace('background.js', 'paste.html'));
+            const {totalMs, stallMs, output} = await page.evaluate(async (text) => {
+                let last = performance.now(), stallMs = 0;
+                const beat = () => {
+                    const now = performance.now();
+                    stallMs = Math.max(stallMs, now - last);
+                    last = now;
+                };
+                const timer = setInterval(beat, 50);
+                document.getElementById('input').value = text;
+                const run = document.getElementById('run');
+                const t0 = performance.now();
+                run.click();
+                while (run.disabled && performance.now() - t0 < 60000)
+                    await new Promise(r => setTimeout(r, 50));
+                beat();
+                clearInterval(timer);
+                return {totalMs: performance.now() - t0, stallMs, output: document.getElementById('output').value};
+            }, 'ذهب الطالب إلى المدرسة صباحا. '.repeat(150));
+            console.log(`# paste page: ${Math.round(totalMs)}ms run, longest stall ${Math.round(stallMs)}ms`);
+            assert.match(output, /[\u064B-\u0652]/, 'the pasted text must be diacritized');
+            assert.ok(totalMs > 500, `test setup: run too short to judge (${totalMs}ms)`);
+            assert.ok(stallMs < totalMs / 3, `page froze for ${stallMs}ms of a ${totalMs}ms run`);
+        } finally {
+            await page.close();
         }
     });
 });

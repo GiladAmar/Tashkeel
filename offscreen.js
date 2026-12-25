@@ -13,7 +13,10 @@
 // After IDLE_MS without requests it asks the service worker to close it,
 // which releases the wasm heap (~100s of MB) until the next use.
 
-import * as ort from 'onnxruntime-web/wasm';
+// Unbundled on purpose: the build copies onnxruntime-web's WASM build to
+// dist/ort/. Its proxy worker (below) is started from its own script URL, which
+// a bundler would turn into this whole file. This file only runs from dist/.
+import * as ort from './ort/ort.wasm.min.mjs';
 import {loadCattOrt} from './catt_ort.mjs';
 import {diacritize, diacritize_batch} from './text_encoding.mjs';
 
@@ -35,6 +38,9 @@ function threadCount() {
 
 ort.env.wasm.wasmPaths = chrome.runtime.getURL('ort/');
 ort.env.wasm.numThreads = threadCount();
+// Run the session in a worker. Extension pages share one main thread, so
+// inference on this one would freeze the paste page for the whole run.
+ort.env.wasm.proxy = true;
 
 /** @type {Promise<import('./catt_ort.mjs').CattOrtModel> | null} */
 let modelPromise = null;

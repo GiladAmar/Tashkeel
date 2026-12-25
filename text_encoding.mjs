@@ -111,10 +111,11 @@ function remove_tashkeel(text) {
 // Characters that sit INSIDE a word without being a letter CATT knows:
 // tatweel (kashida), superscript alef, soft hyphen, zero-width and bidi
 // format controls (ZWSP/ZWNJ/ZWJ, LRM/RLM/ALM, embeddings, isolates, BOM),
+// word joiner and invisible operators, combining grapheme joiner,
 // and Arabic combining annotation marks. They are skipped (no token, kept verbatim in
 // the output) instead of acting as a word break, so 'الكتـاب' or 'هٰذا' reach
 // the model as one word, as CATT's own text cleaning would give it.
-const IN_WORD_RE = /[\u0640\u0670\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0610-\u061A\u0656-\u065F\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED]/;
+const IN_WORD_RE = /[\u0640\u0670\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u0610-\u061A\u0656-\u065F\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED]/;
 // Decomposed hamza/madda (maddah above, hamza above, hamza below), e.g. NFD
 // text: combined with the preceding letter into the precomposed letter the
 // model knows (ا + U+0654 -> أ); the mark then goes after the combining char.

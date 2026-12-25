@@ -44,5 +44,5 @@
   "cross_origin_opener_policy": {
     "value": "same-origin"
   },
-  "minimum_chrome_version": "109"
+  "minimum_chrome_version": "116"
 }

@@ -20,8 +20,9 @@ let inflight = 0;
 
 /** @returns {Promise<boolean>} whether the offscreen document exists */
 async function hasOffscreen() {
-    // chrome.runtime.getContexts exists from Chrome 116; on 109-115 fall
-    // back to creating and treating "already exists" as yes (see below).
+    // Defensive: chrome.runtime.getContexts exists from Chrome 116, the
+    // manifest minimum. Without it, fall back to creating and treating
+    // "already exists" as yes (see below).
     if (!chrome.runtime.getContexts) return false;
     const existing = await chrome.runtime.getContexts({
         contextTypes: ['OFFSCREEN_DOCUMENT'],
@@ -41,7 +42,7 @@ async function ensureOffscreen() {
             reasons: ['WORKERS'],
             justification: 'Runs the on-device diacritization model with WebAssembly threads.',
         }).catch((e) => {
-            // Chrome < 116 path: the document already existed.
+            // No getContexts, or a lost creation race: the document already existed.
             if (!/single offscreen document/i.test(String((e && e.message) || e))) throw e;
         }).finally(() => { creating = null; });
     }

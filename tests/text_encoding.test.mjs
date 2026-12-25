@@ -30,6 +30,8 @@ describe('tokenize', () => {
         const ids = t => tokenize(Array.from(t)).ids;
         assert.deepEqual(ids('الكت\u200Fاب'), ids('الكتاب'));
         assert.deepEqual(ids('الكت\u00ADاب'), ids('الكتاب'));
+        for (const c of ['\u034F', '\u180E', '\u2060', '\u2064']) // CGJ, MVS, word joiner, invisible plus
+            assert.deepEqual(ids(`الكت${c}اب`), ids('الكتاب'), `U+${c.codePointAt(0).toString(16)}`);
         assert.deepEqual(ids('فی'), ids('في'));
         assert.deepEqual(ids('کتاب'), ids('كتاب'));
     });

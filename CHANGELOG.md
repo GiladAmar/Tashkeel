@@ -22,8 +22,9 @@
   idle minutes to free memory.
 - Text in Arabic **presentation forms** (often what copying from a PDF
   gives) now gets marks; it used to be left bare.
-- Works on Chrome 109 and later. The path for Chrome 109–115 (which lacks
-  one newer extension API) is exercised by the end-to-end tests.
+- Needs Chrome 116 or later (older versions lack parts of the background-page
+  support the new engine uses).
+- The paste page stays responsive while a long text is being processed.
 - Output marks are written in Unicode's canonical order (vowel, then shadda),
   so copied text compares and searches consistently.
 

@@ -53,7 +53,10 @@ an **offscreen document** (`offscreen.html` / `offscreen.js`), not the service
 worker: the manifest makes extension pages cross-origin isolated (COOP/COEP),
 so the offscreen document gets SharedArrayBuffer and wasm threads, which a
 service worker cannot have. Threads: half the logical cores, at most 4; 1 if
-isolation is unavailable. The document closes itself (via the service worker)
+isolation is unavailable. The session runs in ORT's proxy worker
+(`ort.env.wasm.proxy`), because extension pages share one main thread and
+inference there froze the paste page. That worker needs ORT unbundled, so the
+build copies it to `dist/ort/`. The document closes itself (via the service worker)
 after 5 idle minutes, releasing its memory; reloading takes ~0.5 s.
 
 ## Input
