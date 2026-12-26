@@ -591,6 +591,7 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         await plain.close();
 
         for (const html of [
+            '<p style="font-size:16px"><span style="float:right;font-size:48px">ي</span>جلس الأطفال في المكتبة الكبيرة كل يوم</p>', // a drop cap
             '<p>يجلس <b>ال</b>أطفال في المكتبة الكبيرة كل يوم</p>',                            // a bold first letter
             '<p>يجلس ال<!-- react --><!-- -->أطفال في المكتبة الكبيرة كل يوم</p>',             // comments between text nodes
             '<p>يجلس <a href="#"><i>الأطفال</i></a> في المكتبة الكبيرة كل يوم</p>',              // a link in the sentence
@@ -636,6 +637,8 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
             ['<table><tr><td>ا</td><td>ب</td></tr></table>', [null]],
             ['<div style="display:flex"><span>ا</span><span>ب</span></div>', [null]],
             ['<span style="float:right">ا</span>ب', [null]],
+            ['<p style="font-size:16px"><span style="float:right;font-size:48px">ا</span>ب</p>', ['']],
+            ['<p style="font-size:16px"><span style="float:right">ا</span>ب</p>', [null]],
             ['<span style="position:absolute">ا</span>ب', [null]],
             ['<button>ا</button><button>ب</button>', [null]],
             ['<ruby>ا<rt>ب</rt></ruby>', [null]],
@@ -690,6 +693,122 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         await invokeOn(page, 'content_undo.js');
         assert.equal(await page.evaluate(() => document.getElementById('box').value), SENTENCE);
         await page.close();
+    });
+
+    test('text inside web components is processed and restored, closed ones too', async () => {
+        const page = await openHtml('<p id="out">يجلس الأطفال في المكتبة الكبيرة كل يوم</p><x-open></x-open><x-closed></x-closed>');
+        await page.evaluate(text => {
+            window.roots = ['open', 'closed'].map(mode => {
+                const root = document.querySelector(`x-${mode}`).attachShadow({mode});
+                root.innerHTML = `<p>${text}</p><input value="${text}">`;
+                return root;
+            });
+        }, SENTENCE);
+        const read = () => page.evaluate(() => window.roots.map(r => r.querySelector('p').textContent));
+        const marked = new RegExp(`[${MARKS}]`);
+        await runOn(page);
+        for (const text of await read()) assert.match(text, marked);
+        await invokeOn(page, 'content_undo.js');
+        assert.deepEqual(await read(), [SENTENCE, SENTENCE]);
+
+        // A selection inside the component stays inside it.
+        await page.evaluate(() => {
+            const p = window.roots[0].querySelector('p'), range = document.createRange();
+            range.selectNodeContents(p);
+            const selection = window.roots[0].getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        });
+        await runOn(page);
+        const [open, closed] = await read();
+        assert.match(open, marked);
+        assert.equal(closed, SENTENCE);
+        assert.equal(await page.evaluate(() => document.getElementById('out').textContent), SENTENCE);
+
+        // So does a selection in a text box in it, and Remove finds the box again.
+        await page.evaluate(() => { getSelection().removeAllRanges(); window.roots[1].querySelector('input').select(); });
+        await runOn(page);
+        const box = () => page.evaluate(() => window.roots[1].querySelector('input').value);
+        await page.waitForFunction(t => window.roots[1].querySelector('input').value !== t, {timeout: 10000}, SENTENCE);
+        assert.match(await box(), marked);
+        await page.evaluate(() => { window.roots[1].querySelector('input').blur(); getSelection().removeAllRanges(); });
+        await invokeOn(page, 'content_undo.js');
+        assert.equal(await box(), SENTENCE);
+        await page.close();
+    });
+
+    test('a word with one mark gets the others, and running again changes nothing', async () => {
+        const page = await openHtml('<p><a href="#">رسمياً</a></p>');
+        await runOn(page);
+        const once = await bodyText(page);
+        const count = t => (t.match(new RegExp(`[${MARKS}]`, 'g')) || []).length;
+        assert.ok(count(once) > count('رسمياً'), once);
+        await runOn(page);
+        assert.equal(await bodyText(page), once);
+        await invokeOn(page, 'content_undo.js');
+        assert.equal(await bodyText(page), 'رسمياً');
+        await page.close();
+    });
+
+    test('text the page changes during a run is never overwritten', async () => {
+        const page = await openHtml(`<p>${SENTENCE}</p>`.repeat(400));
+        await page.evaluate(() => {
+            // Edit the last paragraph as soon as the run begins, and drop another.
+            new MutationObserver((_, observer) => {
+                observer.disconnect();
+                const all = document.querySelectorAll('p');
+                all[399].textContent = 'edited';
+                all[398].remove();
+            }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-tashkeel-busy']});
+        });
+        await runOn(page);
+        const {last, first, count} = await page.evaluate(() => {
+            const all = [...document.querySelectorAll('p')].map(p => p.textContent);
+            return {last: all.at(-1), first: all[0], count: all.length};
+        });
+        assert.equal(last, 'edited');
+        assert.equal(count, 399);
+        assert.match(first, new RegExp(`[${MARKS}]`));
+        await page.close();
+    });
+
+    test('a page in another language is left alone, unless its text is selected', async () => {
+        const page = await openHtml('<p>پدر و مادر چند روز پیش به خانه آمدند و گفتند که این کتاب بزرگ است و همه باید پول بدهند</p>');
+        await invokeOn(page);
+        await page.waitForFunction(() => /Persian/.test(document.getElementById('__tashkeel-toast')?.textContent), {timeout: 10000});
+        assert.equal(await page.evaluate(() => document.querySelector('p').textContent), 'پدر و مادر چند روز پیش به خانه آمدند و گفتند که این کتاب بزرگ است و همه باید پول بدهند');
+        await selectAll(page);
+        await runOn(page);
+        assert.match(await page.evaluate(() => document.querySelector('p').textContent), new RegExp(`[${MARKS}]`));
+        await page.close();
+    });
+
+    test('where extensions cannot run, the paste page opens and says why', async () => {
+        const tab = await browser.newPage();
+        await tab.goto('chrome://version/');
+        for (const [text, expected] of [['', ''], [SENTENCE, SENTENCE]]) {
+            await tab.bringToFront();
+            const opened = browser.waitForTarget(t => t.url().includes('paste.html'), {timeout: 10000});
+            await sw.evaluate(async (selected) => {
+                const [active] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+                await globalThis.__tashkeelInvoke(active, 'content.js', selected);
+            }, text);
+            const paste = await (await opened).page();
+            await paste.waitForFunction(v => document.getElementById('input')?.value === v
+                && !document.getElementById('notice').hidden, {timeout: 10000}, expected);
+            // handed-over text is processed right away
+            if (text) await paste.waitForFunction(m => new RegExp(m).test(document.getElementById('output').value),
+                {timeout: 15000}, `[${MARKS}]`);
+            await paste.close();
+        }
+        // Remove has nothing to undo there, so it opens nothing.
+        await tab.bringToFront();
+        await sw.evaluate(async () => {
+            const [active] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+            await globalThis.__tashkeelInvoke(active, 'content_undo.js');
+        });
+        assert.ok(!browser.targets().some(t => t.url().includes('paste.html')));
+        await tab.close();
     });
 
     test('a model that fails to load reports an error, and the next use recovers', async () => {

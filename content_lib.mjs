@@ -13,19 +13,59 @@ function hasArabic(text) {
     return ARABIC_RE.test(split_presentation_forms(text));
 }
 
-// Text that is already vocalised needs no work — this extension added the
-// tashkeel on a previous run, or the content came diacritized. Judged per
-// word (an Arabic word counts as vocalised when it carries at least one
-// mark) so that a per-letter ratio can't misfire on short words or
-// shadda-dense spans: learning texts where most words are bare are still
-// processed. Lets a re-run on an infinite-scroll page process only the
-// newly loaded content. (To force re-vocalising, use Remove tashkeel first.)
-function isMostlyDiacritized(text) {
+/**
+ * Whether one word carries its vowels, rather than the odd mark a writer adds
+ * (رسمياً, المحتلّة): at least half of its letters have a mark, not counting
+ * the ones that are often long vowels (ا و ي ى آ).
+ * @param {string} word
+ * @returns {boolean}
+ */
+function isVowelled(word) {
+    const letters = (word.match(/[ء-ي][ً-ٰ]*/g) || []).filter(l => !/[اويىآ]/.test(l[0]));
+    if (letters.length === 0) return /[ً-ْ]/.test(word);
+    return letters.filter(l => /[ً-ْ]/.test(l)).length / letters.length >= 0.5;
+}
+
+// Text that already has its tashkeel needs no work: this extension added it on
+// a previous run, or the content came with it. Judged per word, so learning
+// texts where most words are bare are still processed. Lets a re-run on an
+// infinite-scroll page process only the newly loaded content.
+//
+// Text with only the odd mark is not done: its other marks are still to be
+// added (the author's own are kept, see diacritize_batch). For text this
+// extension wrote itself (`ours`), one mark per word is enough: the model
+// leaves some letters bare, and a second run would not change that.
+/**
+ * @param {string} text
+ * @param {boolean} [ours]
+ * @returns {boolean}
+ */
+function isMostlyDiacritized(text, ours = false) {
     const words = (split_presentation_forms(text).match(/[ء-يً-ْٰ]+/g) || [])
         .filter(w => (w.match(/[ء-ي]/g) || []).length >= 2);
     if (words.length === 0) return false;
-    const dotted = words.filter(w => /[ً-ْٰ]/.test(w)).length;
-    return dotted / words.length >= 0.75;
+    const done = words.filter(w => ours ? /[ً-ْٰ]/.test(w) : isVowelled(w)).length;
+    return done / words.length >= 0.75;
+}
+
+// Letters of Persian, Urdu, Kurdish and other languages that Arabic does not
+// use. Farsi yeh and keheh are left out: Arabic pages contain them too.
+const FOREIGN_LETTER = '[پچژگٹڈڑںہےۆێڵڕەېۇۈۋ]';
+const FOREIGN_WORD_RE = new RegExp(`[\\u0620-\\u06D5]*${FOREIGN_LETTER}[\\u0620-\\u06D5]*`, 'g');
+
+/**
+ * The language of text in Arabic script that is clearly not Arabic, or null.
+ * The model knows only Arabic and would give it confident nonsense. A few
+ * foreign names in an Arabic text (گوگل) do not count.
+ * @param {string[]} texts
+ * @returns {string|null}
+ */
+function foreignLanguage(texts) {
+    const text = split_presentation_forms(texts.join(' '));
+    const words = text.match(/[\u0620-\u06D5]+/g) || [];
+    const foreign = text.match(FOREIGN_WORD_RE) || [];
+    return new Set(foreign).size >= 3 && foreign.length / words.length >= 0.04
+        ? 'Persian, Urdu or another language in Arabic script' : null;
 }
 
 // The part of one text node covered by a Range. Ranges are always ordered
@@ -97,7 +137,9 @@ function withWholeWords(parts, i) {
 // previous segment of the same block, or null when it starts a new one, so the
 // model can read a sentence whole although every node is still sent, written
 // and undone on its own.
-function collectSegments(nodes, range, gapBetween = () => null) {
+//
+// `isOurs(node, text)` says whether this extension wrote the node's text.
+function collectSegments(nodes, range, gapBetween = () => null, isOurs = () => false) {
     const parts = nodes.map((node, i) => ({
         node,
         text: node.textContent,
@@ -113,7 +155,7 @@ function collectSegments(nodes, range, gapBetween = () => null) {
     let gap = null; // text since the last segment of this block; null: none yet
     parts.forEach(({node, text, seg, sep}, i) => {
         gap = gap === null || sep === null ? null : gap + sep;
-        const skip = !seg || isMostlyDiacritized(withWholeWords(parts, i));
+        const skip = !seg || isMostlyDiacritized(withWholeWords(parts, i), isOurs(node, text));
         if (skip) {
             if (seg) alreadyDotted++;
             if (gap !== null) gap = (gap + text).slice(-MAX_GAP);
@@ -129,4 +171,4 @@ function collectSegments(nodes, range, gapBetween = () => null) {
     return {pending, segments, alreadyDotted};
 }
 
-export {hasArabic, isMostlyDiacritized, segmentRange, nodeSegment, collectSegments};
+export {hasArabic, isMostlyDiacritized, foreignLanguage, segmentRange, nodeSegment, collectSegments};

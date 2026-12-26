@@ -173,6 +173,44 @@ function tokenize(chars) {
 }
 
 /**
+ * Bare characters, plus the tashkeel their author wrote on each of them.
+ * @param {string} text
+ * @returns {{chars: string[], own: string[]}}
+ */
+function separate_tashkeel(text) {
+    const chars = [], own = [];
+    let letter = -1; // where a mark belongs: past a kashida or a hidden character
+    for (const c of split_presentation_forms(text)) {
+        if (/[\u064B-\u0652]/.test(c)) {
+            if (letter >= 0) own[letter] += c;
+            continue;
+        }
+        if (letter < 0 || !IN_WORD_RE.test(c)) letter = chars.length;
+        chars.push(c);
+        own.push('');
+    }
+    return {chars, own};
+}
+
+/**
+ * The marks for one letter: the author's, completed by the model's. A writer who
+ * marks one letter does it to rule out a misreading, so their mark wins.
+ * @param {string} own
+ * @param {string} model
+ * @returns {string}  the vowel before the shadda, Unicode's canonical order
+ */
+function merge_marks(own, model) {
+    if (!own) return model;
+    const vowelOf = marks => (marks.match(/[\u064B-\u0650\u0652]/) || [''])[0];
+    const SUKUN = '\u0652';
+    const written = vowelOf(own);
+    let shadda = own.includes(SHADDA);
+    if (!shadda && written !== SUKUN) shadda = model.includes(SHADDA);
+    const vowel = written || (shadda && vowelOf(model) === SUKUN ? '' : vowelOf(model));
+    return vowel + (shadda ? SHADDA : '');
+}
+
+/**
  * Split a token stream into windows of at most `size` tokens, breaking at a
  * word-break token so words stay whole (a single word longer than a window
  * is cut). Returns [start, end) ranges; break tokens at a cut are dropped.
@@ -203,8 +241,8 @@ function split_windows(ids, size = MAX_INPUT) {
  * packing unrelated pieces into a shared row measurably hurts accuracy).
  * Pieces are sorted by length and batched under a token budget, so short
  * page segments cost little. Results align with the input array, and each
- * result equals its input once tashkeel is removed (existing tashkeel is
- * replaced, not stacked).
+ * result equals its input once tashkeel is removed. Tashkeel already in the
+ * text is kept, and the model fills in the rest.
  *
  * @param {{predictClasses: (ids: Int32Array, batch: number, len: number) => Promise<Int32Array>}} model
  *        any CATT runtime: maps a row-major [batch, len] id matrix to one
@@ -229,7 +267,8 @@ async function diacritize_batch(model, texts, opts = {}) {
     //    a padded [<BOS> letters <EOS>] batch, so all but the longest row of
     //    every batch kept its <EOS>. The model expects it after the last
     //    letter; without it accuracy drops measurably (eval/README.md).
-    const bare = texts.map(t => Array.from(remove_tashkeel(t)));
+    const sources = texts.map(separate_tashkeel);
+    const bare = sources.map(s => s.chars);
     const marks = bare.map(chars => new Array(chars.length).fill(''));
     // One entry per block: its characters, and where each one's mark belongs
     // (null inside a gap).
@@ -273,7 +312,16 @@ async function diacritize_batch(model, texts, opts = {}) {
             if (home) marks[home[0]][home[1]] = MARKS[cls[b * len + k]] ?? '';
         }));
     }
-    return bare.map((chars, ti) => chars.map((c, i) => c + marks[ti][i]).join(''));
+    return bare.map((chars, ti) => {
+        const {own} = sources[ti];
+        return chars.map((c, i) => {
+            let model = marks[ti][i];
+            // رسمياً: the author put the tanween on the alef, the model before it
+            if (/[اى]/.test(chars[i + 1] ?? '') && own[i + 1].includes('\u064B'))
+                model = model.replace('\u064B', '');
+            return c + merge_marks(own[i], model);
+        }).join('');
+    });
 }
 
 /**

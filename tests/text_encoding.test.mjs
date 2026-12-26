@@ -171,7 +171,9 @@ describe('end-to-end with the real model', () => {
         assert.equal(forms.normalize('NFKC'), letters);
         assert.equal(await diacritize(model, forms), await diacritize(model, letters));
         // the same words already vocalised with mark glyphs, which used to split them
-        assert.equal(await diacritize(model, 'ذ\uFE77ه\uFE77ب\uFE77ت\uFE7E إلى المدر\uFE77سة صباحا'), await diacritize(model, letters));
+        // (they say "she went", which the bare text leaves open, and are kept)
+        assert.equal(await diacritize(model, 'ذ\uFE77ه\uFE77ب\uFE77ت\uFE7E إلى المدر\uFE77سة صباحا'),
+            await diacritize(model, 'ذَهَبَتْ إلى المدرَسة صباحا'));
         // word ligatures: one glyph for Allah and for Muhammad
         assert.equal(await diacritize(model, 'عبد \uFDF2 بن \uFDF4'), await diacritize(model, 'عبد الله بن محمد'));
     });
@@ -311,5 +313,32 @@ describe('diacritize_batch gaps and chunkSegments', () => {
         // cut between words only
         assert.deepEqual(sizes(chunkSegments([seg(90, null), seg(20, ''), seg(20, ''), seg(20, ' ')], 100, 100)),
             [[90, 20, 20], [20]]);
+    });
+});
+
+describe('marks the author wrote', () => {
+    let model;
+    before(async () => { model = await loadModelFromDisk(join(repoRoot, 'model')); });
+    /** The marks on each letter. */
+    const byLetter = text => text.normalize('NFC').match(/[^\u064B-\u0652][\u064B-\u0652]*/g);
+
+    test('are all kept, and the model fills in the rest', async () => {
+        for (const [bare, written] of [['ذهبت', 'ذَهَبَتْ'], ['رسميا', 'رسمياً'], ['المحتلة', 'المحتلّة'], ['علم', 'عُلم'], ['مدرسة', 'مُدرِّسة']]) {
+            const out = await diacritize(model, written);
+            assert.equal(remove_tashkeel(out), bare);
+            const source = byLetter(written);
+            byLetter(out).forEach((letter, i) => {
+                for (const mark of source[i].slice(1)) assert.ok(letter.includes(mark), `${written} became ${out}`);
+            });
+            assert.equal(out, out.normalize('NFC'));
+            assert.equal(await diacritize(model, out), out, 'running again changes nothing');
+        }
+    });
+    test('do not change the rest of the sentence', async () => {
+        const plain = (await diacritize(model, 'يجلس الأطفال في المكتبة الكبيرة كل يوم')).split(' ');
+        const words = 'يجلس الأطفال في المكتبة الكبيرة كل يوم'.split(' ');
+        const [first] = plain;
+        const out = (await diacritize(model, [first, ...words.slice(1)].join(' '))).split(' ');
+        assert.deepEqual(out, plain);
     });
 });
