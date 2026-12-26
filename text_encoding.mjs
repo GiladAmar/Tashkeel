@@ -210,14 +210,20 @@ function split_windows(ids, size = MAX_INPUT) {
  *        any CATT runtime: maps a row-major [batch, len] id matrix to one
  *        class id per token (catt_ort.mjs)
  * @param {string[]} texts
- * @param {{window?: number, tokensPerPredict?: number}} [opts]
+ * @param {{window?: number, tokensPerPredict?: number, gaps?: (string|null|undefined)[]}} [opts]
+ *        gaps[i] is the text between texts[i - 1] and texts[i] when they belong
+ *        to one block of text ('' when a word runs on from one into the other).
+ *        The model then reads them, and the gap, as one text; the gap itself is
+ *        not part of the results. Without one, the texts are unrelated.
  * @returns {Promise<string[]>}
  */
 async function diacritize_batch(model, texts, opts = {}) {
     const window = opts.window ?? MAX_INPUT;
     const tokenBudget = opts.tokensPerPredict ?? TOKENS_PER_PREDICT;
+    const gaps = opts.gaps ?? [];
 
-    // 1. Bare each text, tokenize, and cut into windows ("pieces"). Each row
+    // 1. Bare each text, join those of one block, tokenize, and cut into
+    //    windows ("pieces"). Each row
     //    is the piece's tokens followed by <EOS>: CATT was trained (and its
     //    reference inference runs) by chopping the first and last COLUMN off
     //    a padded [<BOS> letters <EOS>] batch, so all but the longest row of
@@ -225,12 +231,29 @@ async function diacritize_batch(model, texts, opts = {}) {
     //    letter; without it accuracy drops measurably (eval/README.md).
     const bare = texts.map(t => Array.from(remove_tashkeel(t)));
     const marks = bare.map(chars => new Array(chars.length).fill(''));
-    const pieces = [];
+    // One entry per block: its characters, and where each one's mark belongs
+    // (null inside a gap).
+    const blocks = [];
     bare.forEach((chars, owner) => {
+        if (owner === 0 || gaps[owner] == null) blocks.push({chars: [], home: []});
+        const block = blocks.at(-1);
+        if (owner > 0 && gaps[owner]) {
+            for (const c of remove_tashkeel(gaps[owner])) {
+                block.chars.push(c);
+                block.home.push(null);
+            }
+        }
+        chars.forEach((c, i) => {
+            block.chars.push(c);
+            block.home.push([owner, i]);
+        });
+    });
+    const pieces = [];
+    for (const {chars, home} of blocks) {
         const {ids, pos} = tokenize(chars);
         for (const [s, e] of split_windows(ids, window))
-            pieces.push({owner, ids: [...ids.slice(s, e), EOS_ID], pos: pos.slice(s, e)});
-    });
+            pieces.push({home, ids: [...ids.slice(s, e), EOS_ID], pos: pos.slice(s, e)});
+    }
 
     // 2. Longest first, so each batch pads to (nearly) its own length.
     pieces.sort((a, b) => b.ids.length - a.ids.length);
@@ -246,7 +269,8 @@ async function diacritize_batch(model, texts, opts = {}) {
         batch.forEach((p, b) => ids.set(p.ids, b * len));
         const cls = await model.predictClasses(ids, batch.length, len);
         batch.forEach((p, b) => p.pos.forEach((charIdx, k) => {
-            if (charIdx >= 0) marks[p.owner][charIdx] = MARKS[cls[b * len + k]] ?? '';
+            const home = charIdx >= 0 ? p.home[charIdx] : null;
+            if (home) marks[home[0]][home[1]] = MARKS[cls[b * len + k]] ?? '';
         }));
     }
     return bare.map((chars, ti) => chars.map((c, i) => c + marks[ti][i]).join(''));
@@ -263,10 +287,37 @@ async function diacritize(model, text) {
     return result;
 }
 
+/** Whether the text can be cut before `next` without cutting a word. */
+function cutsBetweenWords(previous, next) {
+    return /\s$/.test(previous.text) || /\s/.test(next.gap) || /^\s/.test(next.text);
+}
+
+/**
+ * Group consecutive segments that belong to one block of text (see `gap` in
+ * content_lib.mjs). A block longer than maxChars is cut between words.
+ * @template {{text: string, gap?: string|null}} T
+ * @param {T[]} segments
+ * @param {number} maxChars
+ * @returns {{segments: T[], chars: number}[]}
+ */
+function groupRuns(segments, maxChars) {
+    const runs = [];
+    let run = null;
+    for (const segment of segments) {
+        const continues = run && segment.gap != null
+            && !(run.chars >= maxChars && cutsBetweenWords(run.segments.at(-1), segment));
+        if (!continues) runs.push(run = {segments: [], chars: 0});
+        run.segments.push(segment);
+        run.chars += segment.text.length;
+    }
+    return runs;
+}
+
 /**
  * Group segments into chunks by character count (never splitting a segment):
  * the first chunk holds about firstChunkChars, later ones about charsPerChunk.
- * @template {{text: string}} T
+ * Segments of one block of text stay together, so the model reads them whole.
+ * @template {{text: string, gap?: string|null}} T
  * @param {T[]} segments
  * @param {number} [charsPerChunk]
  * @param {number} [firstChunkChars]
@@ -275,15 +326,15 @@ async function diacritize(model, text) {
 function chunkSegments(segments, charsPerChunk = CHARS_PER_CHUNK, firstChunkChars = FIRST_CHUNK_CHARS) {
     const chunks = [];
     let chunk = [], chars = 0;
-    for (const segment of segments) {
+    for (const run of groupRuns(segments, charsPerChunk)) {
         const limit = chunks.length === 0 ? firstChunkChars : charsPerChunk;
-        if (chunk.length > 0 && chars + segment.text.length > limit) {
+        if (chunk.length > 0 && chars + run.chars > limit) {
             chunks.push(chunk);
             chunk = [];
             chars = 0;
         }
-        chunk.push(segment);
-        chars += segment.text.length;
+        chunk.push(...run.segments);
+        chars += run.chars;
     }
     if (chunk.length > 0) chunks.push(chunk);
     return chunks;

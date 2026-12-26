@@ -9,7 +9,7 @@
 //
 // Protocol (chrome.runtime messages with target 'offscreen'):
 //   {type: 'load'}                 -> {ok, backend}       load + warm up
-//   {type: 'diacritize', texts}    -> {ok, results}       one chunk
+//   {type: 'diacritize', texts, gaps} -> {ok, results}       one chunk
 // After IDLE_MS without requests it asks the service worker to close it,
 // which releases the wasm heap (~100s of MB) until the next use.
 
@@ -72,7 +72,7 @@ function touch() {
 
 /**
  * Handle one request.
- * @param {{type: string, texts?: string[]}} msg
+ * @param {{type: string, texts?: string[], gaps?: (string|null)[]}} msg
  * @returns {Promise<object>}
  */
 async function handle(msg) {
@@ -81,7 +81,7 @@ async function handle(msg) {
         const model = await getModel();
         if (msg.type === 'load') return {ok: true, backend: model.backend};
         if (msg.type === 'diacritize' && Array.isArray(msg.texts)) {
-            const results = await diacritize_batch(model, msg.texts);
+            const results = await diacritize_batch(model, msg.texts, {gaps: msg.gaps});
             touch(); // count the work itself, not just its start
             return {ok: true, results};
         }

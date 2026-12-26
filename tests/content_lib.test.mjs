@@ -180,3 +180,40 @@ describe('applyWithRegistry', () => {
         assert.equal(t.value, 'user typed over it');
     });
 });
+
+describe('collectSegments gaps (text split over several nodes)', () => {
+    /** Segments for texts whose neighbours relate as `seps` says. */
+    const collect = (texts, seps) => {
+        const nodes = texts.map(textContent => ({textContent}));
+        return collectSegments(nodes, null, (a, b) => seps[nodes.indexOf(b) - 1]);
+    };
+    const gaps = r => r.segments.map(s => s.gap);
+
+    test('by default every node stands alone', () => {
+        const nodes = ['يجلس', 'الأطفال'].map(textContent => ({textContent}));
+        assert.deepEqual(gaps(collectSegments(nodes, null)), [null, null]);
+    });
+    test('pieces of a word, separate words and separate blocks', () => {
+        assert.deepEqual(gaps(collect(['ال', 'أطفال', 'يجلس', 'الأطفال'], ['', ' ', null])), [null, '', ' ', null]);
+    });
+    test('text without Arabic in between becomes part of the gap', () => {
+        assert.deepEqual(gaps(collect(['يجلس', ' ', '(news)', ' ', 'الأطفال'], ['', '', '', ''])), [null, ' (news) ']);
+    });
+    test('a block boundary anywhere in between ends the block', () => {
+        assert.deepEqual(gaps(collect(['يجلس', '12', 'الأطفال'], ['', null])), [null, null]);
+        assert.deepEqual(gaps(collect(['يجلس', '12', 'الأطفال'], [null, ''])), [null, null]);
+    });
+    test('a very long gap is shortened from the front', () => {
+        const [, gap] = gaps(collect(['يجلس', 'x'.repeat(5000) + 'end', 'الأطفال'], ['', '']));
+        assert.ok(gap.length <= 200 && gap.endsWith('end'));
+    });
+    test('a piece of an already marked word is not processed again', () => {
+        const whole = collect(['الْ', 'أَطْفَالُ'], ['']);
+        assert.equal(whole.segments.length, 0);
+        assert.equal(whole.alreadyDotted, 2);
+        // unmarked piece of a marked word: still that word
+        assert.equal(collect(['الْ', 'أطفال'], ['']).segments.length, 0);
+        // the same letter as a word of its own is not
+        assert.equal(collect(['الْ', 'أطفال'], [' ']).segments.at(-1).text, 'أطفال');
+    });
+});

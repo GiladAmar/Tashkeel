@@ -276,7 +276,7 @@ async function handleRequest(port, segments) {
     }
 }
 
-/** @param {chrome.runtime.Port} port @param {{id: number, text: string}[]} segments */
+/** @param {chrome.runtime.Port} port @param {{id: number, text: string, gap?: string|null}[]} segments */
 async function handleRequestInner(port, segments) {
     try {
         await getModel();
@@ -290,7 +290,7 @@ async function handleRequestInner(port, segments) {
     // to the page per chunk, so the first marks appear before the page ends.
     try {
         for (const chunk of chunkSegments(segments)) {
-            const {results} = await askOffscreen({type: 'diacritize', texts: chunk.map(s => s.text)});
+            const {results} = await askOffscreen({type: 'diacritize', texts: chunk.map(s => s.text), gaps: chunk.map(s => s.gap ?? null)});
             for (let j = 0; j < chunk.length; j++) {
                 if (!post(port, {type: 'result', id: chunk[j].id, text: results[j]}))
                     return;

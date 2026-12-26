@@ -1,5 +1,14 @@
 # What's new in Tashkeel
 
+## Next version (unreleased)
+
+- **Right tashkeel for text with links and formatting.** A word split by bold,
+  colour or a link (الأطفال with a bold ال) was read as separate words, and a sentence with
+  a link in it as separate sentences. Both are now read whole.
+  With about one link per eight words, wrong words on news sentences drop from
+  30% to 21%, the same as for text without links; with bold letters, from 31% to
+  21%.
+
 ## Version 1.2
 
 **A new, more accurate — and faster — diacritization model.**
