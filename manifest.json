@@ -1,6 +1,6 @@
 {
   "name": "Tashkeel — Arabic Diacritics (Harakat)",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Add Arabic diacritics — tashkeel / harakat / short vowels — to any web page in one click. On-device, private, offline.",
   "homepage_url": "https://github.com/GiladAmar/Tashkeel",
   "manifest_version": 3,
@@ -13,7 +13,8 @@
   "permissions": [
     "activeTab",
     "contextMenus",
-    "scripting"
+    "scripting",
+    "offscreen"
   ],
   "commands": {
     "add-tashkeel": {
@@ -36,5 +37,12 @@
     "32": "/images/alif_32.png",
     "48": "/images/alif_48.png",
     "128": "/images/alif_128.png"
-  }
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
+  "minimum_chrome_version": "116"
 }

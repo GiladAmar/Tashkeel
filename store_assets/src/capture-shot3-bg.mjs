@@ -15,10 +15,11 @@
 import {readFile, writeFile, mkdtemp, cp, mkdir} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import puppeteer from 'puppeteer';
 
-const REPO = '/Users/giladamar/PycharmProjects/Tashkeel';
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(REPO, 'store_assets/src/raw');
 await mkdir(OUT, {recursive: true});
 const MARKS = '\\u064B-\\u0652';
@@ -27,6 +28,7 @@ const PAGE = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=block" rel="stylesheet">
 <title>علوم وصحة</title>
 <style>
   * { box-sizing: border-box; }
@@ -46,7 +48,7 @@ const PAGE = `<!DOCTYPE html>
 </style>
 </head>
 <body>
-  <div class="topbar"><span class="brand">الشرق</span><a>الرئيسية</a><a>سياسة</a><a>اقتصاد</a><a>علوم</a><a>رياضة</a><a>ثقافة</a></div>
+  <div class="topbar"><span class="brand">أخبار</span><a>الرئيسية</a><a>سياسة</a><a>اقتصاد</a><a>علوم</a><a>رياضة</a><a>ثقافة</a></div>
   <div class="strip"><span>علوم وصحة</span><span>·</span><span>أحدث الأخبار</span><span>·</span><span>الأكثر قراءة</span></div>
   <div class="wrap">
     <article>
@@ -87,7 +89,7 @@ await writeFile(join(extDir, 'manifest.json'), JSON.stringify(manifest));
 
 const browser = await puppeteer.launch({
     headless: true,
-    args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`, '--lang=ar', '--font-render-hinting=none'],
+    args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`, '--lang=ar', '--font-render-hinting=none', ...(process.env.CI ? ['--no-sandbox'] : [])],
 });
 const swTarget = await browser.waitForTarget(t => t.type() === 'service_worker' && t.url().includes('background.js'), {timeout: 30000});
 const sw = await swTarget.worker();

@@ -1,59 +1,103 @@
-// Modular tfjs imports: only core + layers + backends, instead of the
-// full @tensorflow/tfjs bundle (converters, data, vis, ...).
-import * as tf from '@tensorflow/tfjs-core';
-import {setWasmPaths} from '@tensorflow/tfjs-backend-wasm';
-import '@tensorflow/tfjs-backend-webgl';
-import '@tensorflow/tfjs-backend-cpu';
-import {loadLayersModel} from '@tensorflow/tfjs-layers';
-import {diacritize, diacritize_batch, chunkSegments} from './text_encoding.mjs';
+import {chunkSegments} from './text_encoding.mjs';
 
-// WASM (SIMD) is the primary backend: benchmarked 12-35x faster than the
-// plain CPU backend on this BiLSTM, predictable across machines, and immune
-// to the WebGL texture-upload failure class. WebGL remains the fallback.
-async function pick_backend() {
-    setWasmPaths(chrome.runtime.getURL('wasm/'));
-    // Threading is off unconditionally: MV3 service workers have no Worker
-    // API (tfjs's feature detection still reports thread support and then
-    // crashes with "Worker is not defined"), and even where Worker exists
-    // the threaded runtime spawns blob: workers, which this extension's
-    // CSP forbids. Only the single-threaded SIMD binary is shipped.
-    tf.env().set('WASM_HAS_MULTITHREAD_SUPPORT', false);
-    for (const backend of ['wasm', 'webgl', 'cpu']) {
-        try {
-            if (await tf.setBackend(backend)) {
-                await tf.ready();
-                console.log('Tashkeel: using backend', backend);
-                globalThis.__tashkeelBackend = backend; // observability (e2e tests)
-                return;
-            }
-        } catch (e) {
-            console.warn(`Tashkeel: backend ${backend} unavailable`, e);
-        }
-    }
-    throw new Error('no tfjs backend available');
+// The model runs in an offscreen document (offscreen.js): ONNX Runtime Web
+// there gets wasm threads (cross-origin isolated extension page), which a
+// service worker cannot, and is not torn down by service-worker idle
+// termination mid-page. This worker only routes requests to it.
+
+const OFFSCREEN_URL = 'offscreen.html';
+
+// Lifecycle state of the model host, shared by every request:
+//   creating  pending createDocument (callers wait for it, so nobody messages
+//             a document whose listener is not registered yet)
+//   closing   pending closeDocument after an idle request (callers wait for
+//             it, then create a fresh document)
+//   inflight  requests sent and not yet answered (an idle request that races
+//             with one of them is ignored)
+let creating = null;
+let closing = null;
+let inflight = 0;
+
+/** @returns {Promise<boolean>} whether the offscreen document exists */
+async function hasOffscreen() {
+    // Defensive: chrome.runtime.getContexts exists from Chrome 116, the
+    // manifest minimum. Without it, fall back to creating and treating
+    // "already exists" as yes (see below).
+    if (!chrome.runtime.getContexts) return false;
+    const existing = await chrome.runtime.getContexts({
+        contextTypes: ['OFFSCREEN_DOCUMENT'],
+        documentUrls: [chrome.runtime.getURL(OFFSCREEN_URL)],
+    });
+    return existing.length > 0;
 }
 
-// Segments are processed in chunks (chunkSegments): each chunk is one
-// model.predict call, results stream back per segment, and yielding between
-// chunks keeps the service worker responsive on select-all-sized inputs.
+/** Create the offscreen document unless it exists (concurrent-call safe). */
+async function ensureOffscreen() {
+    if (closing) await closing;
+    if (creating) { await creating; return; }
+    if (await hasOffscreen()) return;
+    if (!creating) {
+        creating = chrome.offscreen.createDocument({
+            url: OFFSCREEN_URL,
+            reasons: ['WORKERS'],
+            justification: 'Runs the on-device diacritization model with WebAssembly threads.',
+        }).catch((e) => {
+            // No getContexts, or a lost creation race: the document already existed.
+            if (!/single offscreen document/i.test(String((e && e.message) || e))) throw e;
+        }).finally(() => { creating = null; });
+    }
+    await creating;
+}
 
-async function load_model() {
-    await pick_backend();
-    const model = await loadLayersModel(chrome.runtime.getURL("model/model.json"));
-    // Warm-up: the first predict compiles kernels/shaders; pay that cost at
-    // load time instead of on the user's first click.
-    await diacritize(tf, model, 'ا');
-    return model;
+/**
+ * Send a request to the model host.
+ * @param {object} msg
+ * @returns {Promise<any>} the host's response (throws on {ok: false})
+ */
+async function askOffscreen(msg) {
+    inflight++;
+    try {
+        for (let attempt = 0; ; attempt++) {
+            await ensureOffscreen();
+            let res;
+            try {
+                res = await chrome.runtime.sendMessage({target: 'offscreen', ...msg});
+            } catch (e) {
+                res = undefined; // e.g. "Receiving end does not exist"
+            }
+            if (res && res.ok) return res;
+            if (res) throw new Error(res.error || 'model host error'); // it answered: a real error
+            // No answer: the document exists but nothing in it listens (its
+            // script failed, it was torn down, or another page holds the
+            // offscreen slot). Replace it once, then give up.
+            // Safe to close here even with other requests in flight: a BUSY
+            // host still answers (sendMessage has no timeout and waits for
+            // sendResponse), so we only get here for a host that cannot
+            // answer anyone. Do not add a timeout-based "dead" check: a long
+            // chunk on a slow machine would be misread as dead and killed.
+            if (attempt >= 1) throw new Error('model host did not answer');
+            modelPromise = null;
+            closing = chrome.offscreen.closeDocument()
+                .catch(() => { /* already gone */ })
+                .finally(() => { closing = null; });
+        }
+    } finally {
+        inflight--;
+    }
 }
 
 // Lazy + memoized: the service worker wakes for plenty of model-free work
 // (Remove tashkeel, opening the paste page, frame probes) and must not pay
-// backend init + 10MB of weights + warm-up for those. The add-tashkeel call
-// sites prefetch so the model loads while the content script collects text.
+// for the model host for those. The add-tashkeel call sites prefetch so the
+// model loads while the content script collects text.
 let modelPromise = null;
 function getModel() {
     if (!modelPromise) {
-        const attempt = load_model();
+        const attempt = askOffscreen({type: 'load'}).then(res => {
+            console.log('Tashkeel: model ready on', res.backend);
+            globalThis.__tashkeelBackend = res.backend; // observability (e2e tests)
+            return res.backend;
+        });
         modelPromise = attempt;
         // a transient load failure must not poison every later request
         attempt.catch(() => {
@@ -67,11 +111,23 @@ function getModel() {
 // observability (e2e tests): force the lazy load and await readiness
 globalThis.__tashkeelEnsureModel = () => getModel().then(() => true, () => false);
 
+// The host asks to be closed after a few idle minutes, releasing its memory.
+// Ignored while any request is in flight: the host's idle timer and a new
+// click can race, and closing then would drop that request.
+chrome.runtime.onMessage.addListener((msg) => {
+    if (!msg || msg.target !== 'background' || msg.type !== 'offscreen-idle') return;
+    if (inflight > 0 || creating || closing) return;
+    modelPromise = null;
+    closing = chrome.offscreen.closeDocument()
+        .catch(() => { /* already gone */ })
+        .finally(() => { closing = null; });
+});
+
 // Probe every frame for a live selection (in the DOM or inside a focused
 // input/textarea), then inject `file` into exactly the frames that have
 // one — or into the top frame alone (whole-page mode) when none does.
 // The entry files self-select their behavior from the frame's state.
-async function invoke(tab, file) {
+async function invoke(tab, file, selectionText = '') {
     if (!tab || tab.id === undefined) return;
     if (file === 'content.js')
         getModel(); // prefetch: load overlaps with text collection
@@ -84,9 +140,21 @@ async function invoke(tab, file) {
             // either changes, change both, or the router will inject
             // content.js into frames whose entry point then does nothing.
             func: () => {
-                const s = window.getSelection();
-                if (s && s.rangeCount > 0 && !s.getRangeAt(0).collapsed) return true;
-                const el = document.activeElement;
+                // Chrome's PDF viewer: the text is out of reach
+                if (document.contentType === 'application/pdf') return 'blocked';
+                const shadowOf = el => el.shadowRoot
+                    || (el instanceof HTMLElement && chrome.dom && chrome.dom.openOrClosedShadowRoot(el)) || null;
+                let s = window.getSelection();
+                while (s && s.rangeCount > 0 && s.anchorNode) {
+                    if (!s.getRangeAt(0).collapsed) return true;
+                    const host = [s.anchorNode, s.anchorNode.childNodes[s.anchorOffset]]
+                        .find(n => n && n.nodeType === 1 && shadowOf(n));
+                    const inner = host && shadowOf(host).getSelection && shadowOf(host).getSelection();
+                    if (!inner || !shadowOf(host).contains(inner.anchorNode)) break;
+                    s = inner;
+                }
+                let el = document.activeElement;
+                for (let r; el && (r = shadowOf(el)) && r.activeElement;) el = r.activeElement;
                 if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) {
                     try {
                         return el.selectionStart != null && el.selectionStart !== el.selectionEnd;
@@ -95,7 +163,11 @@ async function invoke(tab, file) {
                 return false;
             },
         });
-        const frameIds = probes.filter(p => p && p.result).map(p => p.frameId);
+        if (probes.some(p => p && p.frameId === 0 && p.result === 'blocked')) {
+            if (file === 'content.js') openPastePage(selectionText, true);
+            return;
+        }
+        const frameIds = probes.filter(p => p && p.result === true).map(p => p.frameId);
         const target = frameIds.length > 0
             ? {tabId: tab.id, frameIds}
             // no selection anywhere: whole-page mode in every reachable frame,
@@ -118,8 +190,32 @@ async function invoke(tab, file) {
         await chrome.scripting.executeScript({target, files: [file]});
     } catch (e) {
         console.warn('Tashkeel: cannot run on this page', e);
+        if (file === 'content.js' && isBlocked(e)) openPastePage(selectionText, true);
     }
 }
+
+/** Whether Chrome refused because extensions may not touch the page at all. */
+function isBlocked(e) {
+    return /cannot access|cannot be scripted|error page/i.test(String(e && e.message));
+}
+
+let pasteText = ''; // text waiting for the paste page that is about to open
+/**
+ * Open the paste page, where any text can be processed.
+ * @param {string} [text]      put in the box and processed right away
+ * @param {boolean} [blocked]  explain that the current page is out of reach
+ */
+function openPastePage(text = '', blocked = false) {
+    pasteText = text;
+    chrome.tabs.create({url: chrome.runtime.getURL('paste.html') + (blocked ? '#blocked' : '')});
+}
+// Handed over in a message, not in the URL, which would end up in the history.
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || !(msg.target === 'background' && msg.type === 'paste-text')) return false;
+    sendResponse(pasteText);
+    pasteText = '';
+    return false;
+});
 
 chrome.action.onClicked.addListener(tab => invoke(tab, 'content.js'));
 
@@ -169,12 +265,21 @@ async function invokeWholePage(tab) {
     if (!tab || tab.id === undefined) return;
     getModel(); // prefetch
     try {
+        const [{result: type}] = await chrome.scripting.executeScript({
+            target: {tabId: tab.id},
+            func: () => document.contentType,
+        });
+        if (type === 'application/pdf') {
+            openPastePage('', true);
+            return;
+        }
         await chrome.scripting.executeScript({
             target: {tabId: tab.id, allFrames: true},
             files: ['content_page.js'],
         });
     } catch (e) {
         console.warn('Tashkeel: cannot run on this page', e);
+        if (isBlocked(e)) openPastePage('', true);
     }
 }
 
@@ -184,11 +289,11 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     else if (info.menuItemId === 'tashkeel-page')
         invokeWholePage(tab);
     else if (info.menuItemId === 'tashkeel-paste-page')
-        chrome.tabs.create({url: chrome.runtime.getURL('paste.html')});
+        openPastePage();
     else if (info.menuItemId === 'tashkeel-rate')
         chrome.tabs.create({url: REVIEW_URL});
     else
-        invoke(tab, 'content.js');
+        invoke(tab, 'content.js', info.selectionText);
 });
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
@@ -209,23 +314,36 @@ function post(port, message) {
 }
 
 async function handleRequest(port, segments) {
-    let m;
+    // Count the whole page as in flight, not just each chunk's round trip,
+    // so an idle-close request arriving between two chunks cannot close the
+    // host and force a model reload mid-page.
+    inflight++;
     try {
-        m = await getModel();
+        await handleRequestInner(port, segments);
+    } finally {
+        inflight--;
+    }
+}
+
+/** @param {chrome.runtime.Port} port @param {{id: number, text: string, gap?: string|null}[]} segments */
+async function handleRequestInner(port, segments) {
+    try {
+        await getModel();
     } catch (e) {
         console.error('Tashkeel: model failed to load', e);
         post(port, {type: 'fatal', reason: 'model failed to load'});
         return;
     }
 
+    // Each chunk is one round trip to the model host; results stream back
+    // to the page per chunk, so the first marks appear before the page ends.
     try {
         for (const chunk of chunkSegments(segments)) {
-            const results = await diacritize_batch(tf, m, chunk.map(s => s.text));
+            const {results} = await askOffscreen({type: 'diacritize', texts: chunk.map(s => s.text), gaps: chunk.map(s => s.gap ?? null)});
             for (let j = 0; j < chunk.length; j++) {
                 if (!post(port, {type: 'result', id: chunk[j].id, text: results[j]}))
                     return;
             }
-            await new Promise(resolve => setTimeout(resolve, 0));
         }
         post(port, {type: 'done'});
     } catch (e) {

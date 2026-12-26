@@ -2,13 +2,13 @@
 // opens locally served snapshots of real news homepages, simulates Ctrl+A,
 // invokes the extension exactly like the toolbar click does, then inspects
 // the FINAL page HTML: every Arabic-bearing element type must have received
-// tashkeel. Reports the active tfjs backend and end-to-end timing.
+// tashkeel. Reports the model runtime (threads) and end-to-end timing.
 //
 // Prereqs: `npm run build` (dist/) and `npm run fixtures` (page snapshots).
 // Run with: npm run test:e2e
 import {test, describe, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile, writeFile, mkdtemp, cp} from 'node:fs/promises';
+import {readFile, writeFile, mkdtemp, cp, rename} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
@@ -28,6 +28,9 @@ const MARKS = '\\u064B-\\u0652';
 // committed regression page (always present) so CI runs offline.
 const LIVE = FIXTURES.find(f => f !== 'regression-page.html') || FIXTURES[0];
 
+// Source modules a test page may import, to check layout rules in real Chrome.
+const MODULES = ['content_runtime.mjs', 'content_lib.mjs', 'text_encoding.mjs'];
+
 const missing = FIXTURES.length === 0 ? 'fixtures missing — run `npm run fixtures`'
     : !existsSync(join(DIST, 'manifest.json')) ? 'dist missing — run `npm run build`'
     : false;
@@ -38,7 +41,7 @@ if (missing && process.env.CI)
     throw new Error(`e2e cannot run on CI: ${missing}`);
 
 describe('extension end-to-end in Chrome', {skip: missing}, () => {
-    let browser, server, sw, origin;
+    let browser, server, sw, origin, extDir;
 
     // -- shared Chrome-driving helpers -------------------------------------
 
@@ -114,6 +117,48 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         return {count: last, firstMs: first, totalMs: performance.now() - t0};
     }
 
+
+    // Share of Arabic text nodes (2+ letters, rendered) that carry tashkeel.
+    // A run that failed and rolled back scores ~0; a complete run ~1.
+    const dottedRatio = (page) => page.evaluate((MARKS) => {
+        const MARK = new RegExp(`[${MARKS}]`);
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let capable = 0, dotted = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.parentElement && node.parentElement.closest(
+                'script,style,noscript,template,option,select,textarea')) continue;
+            if ((node.textContent.match(/[ء-ي]/g) || []).length < 2) continue;
+            capable++;
+            if (MARK.test(node.textContent)) dotted++;
+        }
+        return capable ? dotted / capable : 0;
+    }, MARKS);
+
+    /**
+     * Whole-page run on a fresh tab of `fixture`; resolves to its dotted ratio.
+     * @param {string} fixture
+     * @returns {Promise<{ratio: number, totalMs: number}>}
+     */
+    let runSeq = 0;
+    async function fullRun(fixture) {
+        // a unique query string per tab: invokeOn finds its tab by URL, and
+        // two tabs of the same URL would both resolve to the first
+        const page = await openFixture(`${fixture}?run=${++runSeq}`);
+        try {
+            await selectAll(page);
+            await armRun(page);
+            const t0 = performance.now();
+            await invokeOn(page);
+            const {totalMs} = await waitForStable(page, 0, t0);
+            return {ratio: await dottedRatio(page), totalMs};
+        } finally {
+            await page.close();
+        }
+    }
+
+    // Close the model host from the service worker, as an idle close does.
+    const closeHost = () => sw.evaluate(() => chrome.offscreen.closeDocument().catch(() => {}));
+
     // -----------------------------------------------------------------------
 
     before(async () => {
@@ -121,6 +166,10 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         // external references don't hit the network.
         server = createServer(async (req, res) => {
             const name = basename(new URL(req.url, 'http://x/').pathname);
+            if (MODULES.includes(name)) {
+                res.setHeader('content-type', 'text/javascript; charset=utf-8');
+                return res.end(await readFile(join(repoRoot, name)));
+            }
             if (!FIXTURES.includes(name)) {
                 res.statusCode = 404;
                 return res.end('not found');
@@ -134,7 +183,7 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         // The shipped extension has only activeTab (granted by a real user
         // gesture, which automation cannot produce), so the test copy gets
         // host_permissions for the local origin instead.
-        const extDir = await mkdtemp(join(tmpdir(), 'tashkeel-e2e-'));
+        extDir = await mkdtemp(join(tmpdir(), 'tashkeel-e2e-'));
         await cp(DIST, extDir, {recursive: true});
         const manifest = JSON.parse(await readFile(join(extDir, 'manifest.json'), 'utf8'));
         manifest.host_permissions = [`${origin}/*`];
@@ -160,13 +209,18 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         if (server) server.close();
     });
 
-    test('service worker initializes the wasm backend and loads the model', async () => {
+    test('offscreen model host loads the model on threaded wasm', async () => {
+        const t0 = Date.now();
         const ready = await sw.evaluate(() => globalThis.__tashkeelEnsureModel());
         assert.equal(ready, true, 'model must load and warm up');
         const backend = await sw.evaluate(() => globalThis.__tashkeelBackend);
-        console.log(`# backend in real Chrome service worker: ${backend}`);
-        assert.equal(backend, 'wasm',
-            'wasm must initialize in the MV3 service worker (regression: Worker is not defined)');
+        console.log(`# model runtime in real Chrome: ${backend}, ready in ${Date.now() - t0}ms`);
+        assert.match(backend, /^ort-wasm x\d+$/);
+        // Threads need a cross-origin isolated offscreen document; x1 here
+        // would mean the COOP/COEP manifest keys stopped taking effect.
+        // (CI runners with <= 3 cores legitimately get 1 thread.)
+        const cores = await sw.evaluate(() => navigator.hardwareConcurrency);
+        if (cores >= 4) assert.notEqual(backend, 'ort-wasm x1', 'expected wasm threads in the offscreen document');
     });
 
     for (const fixture of FIXTURES) {
@@ -409,5 +463,423 @@ describe('extension end-to-end in Chrome', {skip: missing}, () => {
         assert.ok(afterSecondSentence > afterFirstSentence,
             'the bare rest of a partially-vocalised node must still be processed');
         await page.close();
+    });
+
+    test('a page node made only of presentation forms (PDF text) is diacritized', async () => {
+        // Regression: the content script's own Arabic check knew only the
+        // plain letters, so such nodes never reached the model.
+        const page = await openFixture(`${FIXTURES[0]}?presentation`);
+        await page.evaluate(() => {
+            // positional glyphs of الكتاب, then the one-glyph ligature for Allah
+            document.body.innerHTML = '<p id="pdf">\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F \uFDF2</p>';
+        });
+        await armRun(page);
+        await invokeOn(page);
+        const read = () => page.evaluate(() => document.getElementById('pdf').textContent);
+        const deadline = Date.now() + 10000;
+        while (Date.now() < deadline && !/[\u064B-\u0652]/.test(await read()))
+            await new Promise(r => setTimeout(r, 100));
+        const out = await read();
+        assert.match(out, /[\u064B-\u0652]/, 'must receive tashkeel');
+        assert.equal(out.replace(/[\u064B-\u0652]/g, ''), 'الكتاب الله');
+        // Remove tashkeel gives the page back its original glyphs
+        await invokeOn(page, 'content_undo.js');
+        assert.equal(await read(), '\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F \uFDF2');
+        await page.close();
+    });
+
+    // --- model-host lifecycle regressions ----------------------------------
+    // Each of these failed against the v1.2 pre-review background.js
+    // (commit 9377b70) and passes now; see the commit that added them.
+
+    test('three tabs invoked together on a closed host share one new host (x3 rounds)', async () => {
+        // Regression: concurrent first requests each saw "no document" and
+        // both called createDocument; the second threw "Only a single
+        // offscreen document may be created" and its page rolled back.
+        for (let round = 0; round < 3; round++) {
+            await closeHost();
+            const runs = await Promise.all([0, 1, 2].map(() => fullRun(FIXTURES[0])));
+            for (const r of runs)
+                assert.ok(r.ratio >= 0.99, `round ${round + 1}: page only ${(r.ratio * 100).toFixed(1)}% dotted`);
+        }
+    });
+
+    test('idle-close requests during a run do not break it', async () => {
+        // Regression: the host's idle timer can fire just as a new request
+        // starts; the old worker closed the document unconditionally and the
+        // in-flight request died. Simulate the worst case: an idle request
+        // every 50 ms for the whole run, from an extension page (as the
+        // offscreen document sends it).
+        const ext = await browser.newPage();
+        await ext.goto(sw.url().replace('background.js', 'paste.html'));
+        await ext.evaluate(() => {
+            globalThis.__spam = setInterval(() =>
+                chrome.runtime.sendMessage({target: 'background', type: 'offscreen-idle'}).catch(() => {}), 50);
+        });
+        try {
+            const r = await fullRun(FIXTURES[0]);
+            assert.ok(r.ratio >= 0.99, `page only ${(r.ratio * 100).toFixed(1)}% dotted under idle requests`);
+        } finally {
+            await ext.evaluate(() => clearInterval(globalThis.__spam));
+            await ext.close();
+        }
+    });
+
+    test('a host that never answers is replaced once and the request succeeds', async () => {
+        // Regression: if the offscreen document exists but nothing in it
+        // listens (its script failed, or another page holds the slot), every
+        // request failed until the browser restarted. paste.html has no
+        // message listener, so it stands in for a dead host.
+        await closeHost();
+        await sw.evaluate(() => chrome.offscreen.createDocument({
+            url: 'paste.html', reasons: ['WORKERS'], justification: 'e2e: dead model host'}));
+        const r = await fullRun(FIXTURES[0]);
+        assert.ok(r.ratio >= 0.99, `page only ${(r.ratio * 100).toFixed(1)}% dotted after a dead host`);
+    });
+
+    test('works without runtime.getContexts (fallback path), twice in a row', async () => {
+        // Without getContexts the worker always calls createDocument and
+        // treats "single offscreen document" as "exists". Hiding the API says
+        // nothing about older Chromes, which differ in other ways (109 rejects
+        // the WORKERS reason; see tests/manifest.test.mjs).
+        await closeHost();
+        await sw.evaluate(() => {
+            globalThis.__realGetContexts = chrome.runtime.getContexts;
+            Object.defineProperty(chrome.runtime, 'getContexts', {value: undefined, configurable: true, writable: true});
+        });
+        try {
+            assert.equal(await sw.evaluate(() => typeof chrome.runtime.getContexts), 'undefined');
+            for (let run = 0; run < 2; run++) { // 1st creates the host, 2nd finds it existing
+                const r = await fullRun(FIXTURES[0]);
+                assert.ok(r.ratio >= 0.99, `run ${run + 1}: page only ${(r.ratio * 100).toFixed(1)}% dotted`);
+                }
+        } finally {
+            await sw.evaluate(() => {
+                Object.defineProperty(chrome.runtime, 'getContexts',
+                    {value: globalThis.__realGetContexts, configurable: true, writable: true});
+            });
+        }
+    });
+
+    // -- text split over several nodes, frames and text boxes ----------------
+
+    let blankSeq = 0;
+    /** A tab whose body is just `html`. */
+    async function openHtml(html) {
+        const page = await openFixture(`regression-page.html?html=${++blankSeq}`);
+        await page.evaluate(h => { document.body.innerHTML = h; }, html);
+        return page;
+    }
+    /** Run content.js on the tab and wait for it to finish. */
+    async function runOn(page) {
+        const before = await markCount(page);
+        await armRun(page);
+        await invokeOn(page);
+        await page.waitForFunction(() => !document.documentElement.hasAttribute('data-tashkeel-busy'));
+        // the run may not have started yet when nothing is marked
+        if (await markCount(page) === before) await new Promise(r => setTimeout(r, 1500));
+        await page.waitForFunction(() => !document.documentElement.hasAttribute('data-tashkeel-busy'));
+    }
+    const SENTENCE = 'يجلس الأطفال في المكتبة الكبيرة كل يوم';
+    const bodyText = page => page.evaluate(() => document.body.textContent);
+
+    test('formatting inside a word or sentence does not change the marks', async () => {
+        const plain = await openHtml(`<p>${SENTENCE}</p>`);
+        await runOn(plain);
+        const expected = await bodyText(plain);
+        assert.match(expected, new RegExp(`[${MARKS}]`));
+        await plain.close();
+
+        for (const html of [
+            '<p style="font-size:16px"><span style="float:right;font-size:48px">ي</span>جلس الأطفال في المكتبة الكبيرة كل يوم</p>', // a drop cap
+            '<p>يجلس <b>ال</b>أطفال في المكتبة الكبيرة كل يوم</p>',                            // a bold first letter
+            '<p>يجلس ال<!-- react --><!-- -->أطفال في المكتبة الكبيرة كل يوم</p>',             // comments between text nodes
+            '<p>يجلس <a href="#"><i>الأطفال</i></a> في المكتبة الكبيرة كل يوم</p>',              // a link in the sentence
+            '<p><span>يجلس</span> <mark style="padding:0 2px">ال</mark>أطفال في المكتبة الكبيرة كل يوم</p>', // search highlight
+        ]) {
+            const page = await openHtml(html);
+            const original = await page.evaluate(() => document.body.innerHTML);
+            await runOn(page);
+            assert.equal(await bodyText(page), expected, html);
+            // Running again must not touch the pieces: each is part of a marked word.
+            await runOn(page);
+            assert.equal(await bodyText(page), expected, `second run: ${html}`);
+            await invokeOn(page, 'content_undo.js');
+            assert.equal(await page.evaluate(() => document.body.innerHTML), original, `undo: ${html}`);
+            await page.close();
+        }
+    });
+
+    test('only text that runs on is joined, judged by the real layout', async () => {
+        const page = await openHtml('');
+        /** The gaps makeGapBetween reports between the text nodes of `html`. */
+        const gaps = html => page.evaluate(async (h) => {
+            const {makeGapBetween, collectTextNodes} = await import('/content_runtime.mjs');
+            document.body.innerHTML = h;
+            const nodes = collectTextNodes(document.body), gap = makeGapBetween();
+            return nodes.slice(1).map((n, i) => gap(nodes[i], n));
+        }, html);
+        const cases = [
+            ['<b>ا</b>ب', ['']],
+            ['<a><i>ا</i></a><b>ب</b>', ['']],
+            ['ا<wbr>ب', ['']],
+            ['ا<script>1</script>ب', ['']],
+            ['<span style="display:contents">ا</span>ب', ['']],
+            ['ا<img>ب', [' ']],
+            ['<a style="margin-inline-end:12px">ا</a><a>ب</a>', [' ']],
+            ['<a style="padding:0 8px">ا</a><a style="padding:0 8px">ب</a>', [' ']],
+            ['<ul><li style="display:inline">ا</li><li style="display:inline">ب</li></ul>', [' ']],
+            ['<style>.d::after{content:"·"}</style><a class="d">ا</a><a>ب</a>', [' ']],
+            ['<style>.e::after{content:""}</style><a class="e">ا</a><a>ب</a>', ['']],
+            ['ا<br>ب', [null]],
+            ['<p>ا</p><p>ب</p>', [null]],
+            ['ا<div></div>ب', [null]],
+            ['<table><tr><td>ا</td><td>ب</td></tr></table>', [null]],
+            ['<div style="display:flex"><span>ا</span><span>ب</span></div>', [null]],
+            ['<span style="float:right">ا</span>ب', [null]],
+            ['<p style="font-size:16px"><span style="float:right;font-size:48px">ا</span>ب</p>', ['']],
+            ['<p style="font-size:16px"><span style="float:right">ا</span>ب</p>', [null]],
+            ['<span style="position:absolute">ا</span>ب', [null]],
+            ['<button>ا</button><button>ب</button>', [null]],
+            ['<ruby>ا<rt>ب</rt></ruby>', [null]],
+        ];
+        for (const [html, expected] of cases)
+            assert.deepEqual(await gaps(html), expected, html);
+        await page.close();
+    });
+
+    test('text in an embedded frame and in an editable area is processed and restored', async () => {
+        const page = await openHtml(`<div id="ed" contenteditable>${SENTENCE}</div>`);
+        await page.evaluate(async (src, text) => {
+            const frame = document.createElement('iframe');
+            const loaded = new Promise(r => { frame.onload = r; });
+            frame.src = src;
+            document.body.append(frame);
+            await loaded;
+            frame.contentDocument.body.innerHTML = `<p>${text}</p>`;
+        }, `${origin}/regression-page.html?frame`, SENTENCE);
+        const read = () => page.evaluate(() => [
+            document.getElementById('ed').textContent,
+            document.querySelector('iframe').contentDocument.body.textContent]);
+        await runOn(page);
+        const marked = new RegExp(`[${MARKS}]`);
+        await page.waitForFunction(m => new RegExp(m).test(
+            document.querySelector('iframe').contentDocument.body.textContent), {timeout: 15000}, `[${MARKS}]`);
+        for (const text of await read()) assert.match(text, marked);
+        await invokeOn(page, 'content_undo.js');
+        assert.deepEqual(await read(), [SENTENCE, SENTENCE]);
+        await page.close();
+    });
+
+    test('selected text in a text box is processed, and the page hears about it', async () => {
+        const page = await openHtml(`<p>${SENTENCE}</p><textarea id="box">${SENTENCE}</textarea>`);
+        await page.evaluate(() => {
+            const box = document.getElementById('box');
+            box.addEventListener('input', () => { box.dataset.heard = box.value; });
+            box.focus();
+            box.setSelectionRange(0, box.value.indexOf(' ')); // the first word only
+        });
+        await armRun(page);
+        await invokeOn(page);
+        await page.waitForFunction(() => document.getElementById('box').dataset.heard, {timeout: 15000});
+        const {value, heard, outside} = await page.evaluate(() => {
+            const box = document.getElementById('box');
+            return {value: box.value, heard: box.dataset.heard, outside: document.querySelector('p').textContent};
+        });
+        assert.equal(heard, value);
+        assert.match(value.split(' ')[0], new RegExp(`[${MARKS}]`));
+        assert.equal(value.slice(value.indexOf(' ')), SENTENCE.slice(SENTENCE.indexOf(' ')), 'the rest is untouched');
+        assert.equal(outside, SENTENCE);
+        await invokeOn(page, 'content_undo.js');
+        assert.equal(await page.evaluate(() => document.getElementById('box').value), SENTENCE);
+        await page.close();
+    });
+
+    test('text inside web components is processed and restored, closed ones too', async () => {
+        const page = await openHtml('<p id="out">يجلس الأطفال في المكتبة الكبيرة كل يوم</p><x-open></x-open><x-closed></x-closed>');
+        await page.evaluate(text => {
+            window.roots = ['open', 'closed'].map(mode => {
+                const root = document.querySelector(`x-${mode}`).attachShadow({mode});
+                root.innerHTML = `<p>${text}</p><input value="${text}">`;
+                return root;
+            });
+        }, SENTENCE);
+        const read = () => page.evaluate(() => window.roots.map(r => r.querySelector('p').textContent));
+        const marked = new RegExp(`[${MARKS}]`);
+        await runOn(page);
+        for (const text of await read()) assert.match(text, marked);
+        await invokeOn(page, 'content_undo.js');
+        assert.deepEqual(await read(), [SENTENCE, SENTENCE]);
+
+        // A selection inside the component stays inside it.
+        await page.evaluate(() => {
+            const p = window.roots[0].querySelector('p'), range = document.createRange();
+            range.selectNodeContents(p);
+            const selection = window.roots[0].getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        });
+        await runOn(page);
+        const [open, closed] = await read();
+        assert.match(open, marked);
+        assert.equal(closed, SENTENCE);
+        assert.equal(await page.evaluate(() => document.getElementById('out').textContent), SENTENCE);
+
+        // So does a selection in a text box in it, and Remove finds the box again.
+        await page.evaluate(() => { getSelection().removeAllRanges(); window.roots[1].querySelector('input').select(); });
+        await runOn(page);
+        const box = () => page.evaluate(() => window.roots[1].querySelector('input').value);
+        await page.waitForFunction(t => window.roots[1].querySelector('input').value !== t, {timeout: 10000}, SENTENCE);
+        assert.match(await box(), marked);
+        await page.evaluate(() => { window.roots[1].querySelector('input').blur(); getSelection().removeAllRanges(); });
+        await invokeOn(page, 'content_undo.js');
+        assert.equal(await box(), SENTENCE);
+        await page.close();
+    });
+
+    test('a word with one mark gets the others, and running again changes nothing', async () => {
+        const page = await openHtml('<p><a href="#">رسمياً</a></p>');
+        await runOn(page);
+        const once = await bodyText(page);
+        const count = t => (t.match(new RegExp(`[${MARKS}]`, 'g')) || []).length;
+        assert.ok(count(once) > count('رسمياً'), once);
+        await runOn(page);
+        assert.equal(await bodyText(page), once);
+        await invokeOn(page, 'content_undo.js');
+        assert.equal(await bodyText(page), 'رسمياً');
+        await page.close();
+    });
+
+    test('text the page changes during a run is never overwritten', async () => {
+        const page = await openHtml(`<p>${SENTENCE}</p>`.repeat(400));
+        await page.evaluate(() => {
+            // Edit the last paragraph as soon as the run begins, and drop another.
+            new MutationObserver((_, observer) => {
+                observer.disconnect();
+                const all = document.querySelectorAll('p');
+                all[399].textContent = 'edited';
+                all[398].remove();
+            }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-tashkeel-busy']});
+        });
+        await runOn(page);
+        const {last, first, count} = await page.evaluate(() => {
+            const all = [...document.querySelectorAll('p')].map(p => p.textContent);
+            return {last: all.at(-1), first: all[0], count: all.length};
+        });
+        assert.equal(last, 'edited');
+        assert.equal(count, 399);
+        assert.match(first, new RegExp(`[${MARKS}]`));
+        await page.close();
+    });
+
+    test('a page in another language is left alone, unless its text is selected', async () => {
+        const page = await openHtml('<p>پدر و مادر چند روز پیش به خانه آمدند و گفتند که این کتاب بزرگ است و همه باید پول بدهند</p>');
+        await invokeOn(page);
+        await page.waitForFunction(() => /Persian/.test(document.getElementById('__tashkeel-toast')?.textContent), {timeout: 10000});
+        assert.equal(await page.evaluate(() => document.querySelector('p').textContent), 'پدر و مادر چند روز پیش به خانه آمدند و گفتند که این کتاب بزرگ است و همه باید پول بدهند');
+        await selectAll(page);
+        await runOn(page);
+        assert.match(await page.evaluate(() => document.querySelector('p').textContent), new RegExp(`[${MARKS}]`));
+        await page.close();
+    });
+
+    test('where extensions cannot run, the paste page opens and says why', async () => {
+        const tab = await browser.newPage();
+        await tab.goto('chrome://version/');
+        for (const [text, expected] of [['', ''], [SENTENCE, SENTENCE]]) {
+            await tab.bringToFront();
+            const opened = browser.waitForTarget(t => t.url().includes('paste.html'), {timeout: 10000});
+            await sw.evaluate(async (selected) => {
+                const [active] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+                await globalThis.__tashkeelInvoke(active, 'content.js', selected);
+            }, text);
+            const paste = await (await opened).page();
+            await paste.waitForFunction(v => document.getElementById('input')?.value === v
+                && !document.getElementById('notice').hidden, {timeout: 10000}, expected);
+            // handed-over text is processed right away
+            if (text) await paste.waitForFunction(m => new RegExp(m).test(document.getElementById('output').value),
+                {timeout: 15000}, `[${MARKS}]`);
+            await paste.close();
+        }
+        // Remove has nothing to undo there, so it opens nothing.
+        await tab.bringToFront();
+        await sw.evaluate(async () => {
+            const [active] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+            await globalThis.__tashkeelInvoke(active, 'content_undo.js');
+        });
+        assert.ok(!browser.targets().some(t => t.url().includes('paste.html')));
+        await tab.close();
+    });
+
+    test('a model that fails to load reports an error, and the next use recovers', async () => {
+        // Inference runs in ORT's proxy worker, so a load failure has to cross
+        // worker, offscreen document and service worker; losing it on the way
+        // would leave the page waiting forever.
+        const model = join(extDir, 'model', 'catt_eo_int8.onnx');
+        const page = await browser.newPage();
+        /** Run the paste page once; resolves when it finishes, rejects if it hangs. */
+        const run = async () => {
+            await page.evaluate((text) => {
+                document.getElementById('input').value = text;
+                document.getElementById('run').click();
+            }, 'ذهب الطالب');
+            await page.waitForFunction(() => !document.getElementById('run').disabled, {timeout: 30000});
+            return page.evaluate(() => ({
+                status: document.getElementById('status').textContent,
+                output: document.getElementById('output').value,
+            }));
+        };
+        try {
+            await page.goto(sw.url().replace('background.js', 'paste.html'));
+            await closeHost();
+            await rename(model, `${model}.away`);
+            try {
+                const failed = await run();
+                assert.match(failed.status, /^Failed: /, 'the failure must be shown');
+                assert.equal(failed.output, '');
+            } finally {
+                await rename(`${model}.away`, model);
+            }
+            const recovered = await run();
+            assert.equal(recovered.status, '');
+            assert.match(recovered.output, /[\u064B-\u0652]/, 'the failed load must not be remembered');
+        } finally {
+            await page.close();
+        }
+    });
+
+    test('the paste page stays responsive while a long text is processed', async () => {
+        // Regression: extension pages share one main thread, so inference on the
+        // offscreen document's own thread froze the paste page for the whole run.
+        // A 50 ms heartbeat on the page measures the longest stall.
+        await sw.evaluate(() => globalThis.__tashkeelEnsureModel()); // model load is not what we time
+        const page = await browser.newPage();
+        try {
+            await page.goto(sw.url().replace('background.js', 'paste.html'));
+            const {totalMs, stallMs, output} = await page.evaluate(async (text) => {
+                let last = performance.now(), stallMs = 0;
+                const beat = () => {
+                    const now = performance.now();
+                    stallMs = Math.max(stallMs, now - last);
+                    last = now;
+                };
+                const timer = setInterval(beat, 50);
+                document.getElementById('input').value = text;
+                const run = document.getElementById('run');
+                const t0 = performance.now();
+                run.click();
+                while (run.disabled && performance.now() - t0 < 60000)
+                    await new Promise(r => setTimeout(r, 50));
+                beat();
+                clearInterval(timer);
+                return {totalMs: performance.now() - t0, stallMs, output: document.getElementById('output').value};
+            }, 'ذهب الطالب إلى المدرسة صباحا. '.repeat(150));
+            console.log(`# paste page: ${Math.round(totalMs)}ms run, longest stall ${Math.round(stallMs)}ms`);
+            assert.match(output, /[\u064B-\u0652]/, 'the pasted text must be diacritized');
+            assert.ok(totalMs > 500, `test setup: run too short to judge (${totalMs}ms)`);
+            assert.ok(stallMs < totalMs / 3, `page froze for ${stallMs}ms of a ${totalMs}ms run`);
+        } finally {
+            await page.close();
+        }
     });
 });
