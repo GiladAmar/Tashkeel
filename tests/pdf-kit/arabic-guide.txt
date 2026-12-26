@@ -1,0 +1,161 @@
+M L
+استعمال حزمة exam في كتابة مواضيع الامتحانات والفروض بالعربية
+LATEX4 ALL
+13 فيفري 2018
+J
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc
+K
+dddddddddddddddd
+المحتو يات
+1 التعر يف بحزمة exam 1
+2 استعمال الحزمة sexam 1
+3 كتابة موضوع الامتحان 2
+3.1 ترقيم الصفحات . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 6
+4 اختبار باستعمال sexam 7
+5 اختبار باستعمال wexam 8
+eeeeeeeeeeeeeeee
+fgggggggggggggggggggggggggggggggggggggggggggggh
+1 التعر يف بحزمة exam
+حزمة تستعمل في كتابة مواضيع الامتحانات والفروض في برنامج LATEX.
+وهنا قمت باظافة بعض التنسيقات على شكل حزمتين wexam & sexam التي ستمكننا من استغلال امكانيات exam في الكتابة العربية ، يمكن
+تحميلهما من هنا .
+نتمنى أن يكون مفيدا للأخوة مستعملي LATEX.
+2 استعمال الحزمة sexam
+يجب أولا تحميل الحزمة sexam ووضعها مع ملف التاك الذي نكتب فيه موضوع الإمتحان.
+ندرج في الديباجة الأمر :
+\documentclass[12pt]{exam}
+1
+\usepackage{sexam}
+3 كتابة موضوع الامتحان
+.1 لتغيير نوع الخط الرئيسي أو الخطوط الثانو ية ،نفتح ملف sty.sexam ثم نقوم بتغيير اسم الخطوط الموضحة في الصورة :
+.2 بعد فتح ملف التاك الذي سنكتب فيه الامتحان نجد الأوامر التالية:
+{ نكتب هنا اسم الثانو ية sffamily}{\lycee{\newcommand\
+\newcommand{\annee}{2018−2017}
+{نكتب اسم الامتحان أو الفرض مع السداسي الخاص به }{examnum{\newcommand\
+\newcommand{\examdate}{\date}
+{ الحجم الساعي للامتحان }{ duree{ \newcommand\
+{المستوى الذي سيمتحن }{ niveau{ \newcommand\
+نقوم بكتابة المعلومات الخاصة بنا ، كما في المثال التالي:
+{ ثانو ية الدكتور أحمد عروة sffamily}{\lycee{\newcommand\
+\newcommand{\annee}{2018−2017}
+{امتحان الفصل الثاني مادة الر ياضيات }{examnum{\newcommand\
+\newcommand{\examdate}{\date}
+\newcommand{ \duree }{ ساعتان{
+{سنة ثانية تقني ر ياضي }{ niveau{ \newcommand\
+.3 بعد الديباجة نجد الأوامر التالية على شكل اختصارات قمنا بتعر يفها سابقا ، نتر᧼ها كما هي :
+{ \lycee}
+%−−−−−−−−−−−−−−−−−
+\hfill
+%−−−−−−−−−−−−−−−−−
+{\sffamily : الدراسية السنة\ annee}
+%−−−−−−−−−−−−−−−−−
+%−−−−−−−−−−−−−−−−−
+$\rule{\textwidth}{1pt}$
+\vspace{9pt}
+\centerline {\sffamily\large \examnum}
+%−−−−−−−−−−−−−−−−−
+$\rule{\textwidth}{1pt}$\\
+{\sffamily : الشعبة\ niveau
+%−−−−−−−−−−−−−−−−−
+\hfill
+%−−−−−−−−−−−−−−−−−
+:المدة\ duree}
+2
+.4 بعد المعالجة نجد :
+.5 بعد ضبط العناوين الرئيسية للامتحان ، ننتقل إلى المضمون ألا وهو التمارين .
+ا) للبدء في كتابة التمارين نكتب الأمر :
+\begin{questions}
+....
+\end{questions}
+ب) لإدراج التمرين الأول نكتب الأمر : [note[question \فيظهر لنا العنوان مرفقا بالتنقيط (note (الخاص به :
+مثال
+نكتب الأمر
+\begin{questions}
+\question[1]
+\end{questions}
+التمرين الأول : (1 نقطة)
+نفس الأمر إذا أردنا ادراج تمرين آخر.
+مثال
+نكتب الأمر
+\begin{questions}
+\question[1]
+\question[3]
+\end{questions}
+التمرين الأول : (1 نقطة)
+التمرين الثاني : (3 نقاط)
+ج) للبدء في كتابة الأسئلة الرئيسية في التمرين نستعمل البيئة parts بعد الأمر : [note[question \كما يلي :
+\begin{questions}
+\question[note]
+\begin{parts}
+%
+\part[note]
+%
+\end{parts}
+\end{questions}
+3
+الأمر [note[part \معناه السؤال رقم 1) في التمرين الأول مرفقا بتنقيطه note .
+إذا أردنا عدم ارفاق السؤال بتنقطيه نكتب : part \فقط.
+مثال
+\begin{questions}
+\question[3]
+الدالة لتكن $g$ على المعرفة $\mathbb{R}−\left\lbrace −1 \right\rbrace$
+: بالعبارة $g(x)=\dfrac{2x}{x+1}$
+وليكن $)C_g)$
+تمثيلها البياني في معلم متعامد ومتجانس
+$ \left( O;\vec{i}; \vec{j}\right)$.
+%
+\begin{parts}
+\part[1]
+من 0$_x$ بي ّن أنه من أجل كل
+$\mathbb{R}−\left\lbrace −1 \right\rbrace$ :
+$$\dfrac{g(x_0+h)−g(x_0)}{h}=\dfrac{2}{(x_0+h+1)(x_0+1)}$$
+%
+\part[1]
+%
+\part
+\end{parts}
+\end{questions}
+د) يمكن ادراج الأسئلة الفرعية الخاصة بكل سؤال part في تمرين question وذلك بادراج البيئة subparts والأمر [note[subpart\.
+4
+نكتب الأمر
+\begin{questions}
+التمرين الأول مرفق بنقطة % [note[question\
+\begin{parts} %
+السؤال الأول في التمرين % [note[part\
+\begin{subparts}
+السؤال الفرعي الأول الخاص بالسؤال رقم 1 % [note[subpart\
+\end{subparts}
+\end{parts}
+\end{questions}
+مثال
+\question [5]
+\begin{parts}
+\part[2]
+\begin{subparts}
+السؤال الفرعي الأول الخاص بالسؤال رقم 1 % subpart\
+\subpart[1]
+\end{subparts}
+\part
+\end{parts}
+.6 يمكن تغيير موضع ظهور تنقيط الأسئلة إلى يسار الصفحة ،وذلك بإضافة الأمر pointsinrightmargin \قبل بداية الأسئلة.
+مثال
+\pointsinrightmargin
+\question [5]
+\begin{parts}
+\part[2] ......................................
+\begin{subparts}
+السؤال الفرعي الأول الخاص بالسؤال رقم 1 % [1]subpart\
+\subpart[1]
+\end{subparts}
+\part[3]
+\end{parts}
+5
+3.1 ترقيم الصفحات
+يكون بشكل آلي اظهار رقم الصفحة مع عبارة تغييرها اذا كان الموضوع مكونا من صفحتين.
+أما إذا كان مكونا من صفحة واحدة فقط يظهر:
+6
+4 اختبار باستعمال sexam
+7
+5 اختبار باستعمال wexam
+لها نفس مبدء عمل sexam ، لـكنها تظهر الأطار.
+8
