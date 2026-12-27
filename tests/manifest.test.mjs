@@ -31,8 +31,23 @@ describe('manifest', () => {
     });
 
     test('permissions stay minimal', () => {
+        // offscreen: the model runs in an offscreen document (offscreen.js),
+        // which gets wasm threads; it adds no install-time warning.
         assert.deepEqual([...manifest.permissions].sort(),
-            ['activeTab', 'contextMenus', 'scripting']);
+            ['activeTab', 'contextMenus', 'offscreen', 'scripting']);
+    });
+
+    test('extension pages are cross-origin isolated (wasm threads need SharedArrayBuffer)', () => {
+        assert.equal(manifest.cross_origin_embedder_policy?.value, 'require-corp');
+        assert.equal(manifest.cross_origin_opener_policy?.value, 'same-origin');
+    });
+
+    test('minimum Chrome is 116, not the offscreen API\'s 109', () => {
+        // Checked on a real Chromium 109.0.5414 build: createDocument rejects
+        // reasons ['WORKERS'] there, so 109 would install and then never load
+        // the model. 116 has getContexts and is what Nekudot ships; lower it
+        // only after testing that version for real.
+        assert.equal(manifest.minimum_chrome_version, '116');
     });
 
     test('keyboard command is declared', () => {

@@ -1,6 +1,11 @@
 # Arabic model build
 
-How the Shakkala model was converted to TensorFlow.js for the extension (`../model/`). `CONTRACT.md` describes the model's inputs and outputs; `docs/SHAKKALA_MODEL.md` has the summary.
+**Current model (v1.2+): CATT.** `../scripts/build_onnx_model.py` rebuilds
+CATT's released ONNX encoder-only model as a fused int8 ONNX graph
+(`../model/catt_eo_int8.onnx`) and verifies it against the released model.
+Its docstring has the setup steps; see `../docs/CATT_MODEL.md`.
+
+**Previous model (up to v1.1): Shakkala.** The rest of this directory documents how the Shakkala model was converted to TensorFlow.js for the extension (`../model/`). `CONTRACT.md` describes the model's inputs and outputs; its summary was `docs/SHAKKALA_MODEL.md` (in git history before v1.2).
 
 - `convert.py`: converts the Keras model to `tfjs_model/`.
 - `dump_dicts.py`, `input_vocab.json`, `output_classes.json`: the character maps.

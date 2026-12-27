@@ -23,11 +23,12 @@
 import {readFile, writeFile, mkdtemp, cp, mkdir, rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import puppeteer from 'puppeteer';
 
-const REPO = '/Users/giladamar/PycharmProjects/Tashkeel';
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(REPO, 'store_assets/src/raw');
 const FRAMES = join(OUT, 'frames');
 await rm(FRAMES, {recursive: true, force: true});
@@ -38,13 +39,14 @@ const FPS = 15;                 // capture cadence and playback rate — high
                                 // enough that the sub-second fill-in reads as a
                                 // top-to-bottom sweep rather than a hard cut
 
-// A neutral MSA article about Arabic and its diacritics — thematically on the
-// nose, free of politics/photos, and long enough that the marks visibly stream
-// in top-to-bottom rather than appearing all at once. Sized to fit the frame.
+// A neutral MSA article, free of politics/photos and sized to fit the frame.
+// Its sentences were chosen and proofread: the marks are readable in the clip,
+// and the model still gets some case endings wrong.
 const ARTICLE = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=block" rel="stylesheet">
 <title>العربية والتشكيل</title>
 <style>
   html { background: #eef2f8; }
@@ -59,25 +61,20 @@ const ARTICLE = `<!DOCTYPE html>
     box-shadow: 0 1px 2px rgba(20,33,61,.06), 0 24px 60px -30px rgba(20,33,61,.35);
   }
   .kicker { color: #2563eb; font-weight: 700; font-size: 13px; margin: 0 0 5px; }
-  h1 { font-size: 27px; line-height: 1.3; margin: 0 0 15px; color: #0b1533; }
-  p { font-size: 17.5px; margin: 0 0 13px; }
-  h2 { font-size: 20px; margin: 22px 0 11px; color: #0b1533; }
-  .lead { font-size: 19px; color: #334155; }
+  h1 { font-size: 40px; line-height: 1.3; margin: 0 0 15px; color: #0b1533; }
+  p { font-size: 26px; margin: 0 0 13px; }
+  h2 { font-size: 30px; margin: 22px 0 11px; color: #0b1533; }
+  .lead { font-size: 27px; color: #334155; }
 </style>
 </head>
 <body>
 <main>
-  <p class="kicker">لغة · قراءة</p>
-  <h1>العربية والتشكيل: كيف تقرأ الكلمة كما يجب أن تنطق</h1>
-  <p class="lead">تكتب العربية في الصحف والمواقع والكتب الحديثة دون حركات في أغلب الأحيان، فيقع القارئ الجديد أمام كلمات لا يعرف كيف ينطقها على وجه الدقة.</p>
-  <p>الحروف وحدها لا تكفي لتحديد النطق، إذ إن الحركات القصيرة هي التي تميز بين المعاني وتضبط أواخر الكلمات في الجملة، وغيابها يجعل النص محتملا لأكثر من قراءة واحدة.</p>
-  <p>يعرف دارسو العربية هذه المشكلة جيدا: كلمة واحدة مجردة من الشكل قد تقرأ على وجوه عدة، ولا يحسم الأمر إلا الحركات التي تدل على الفتح والضم والكسر والسكون فوق الحروف وتحتها.</p>
-  <p>ومن هنا كان التشكيل وسيلة أساسية لتعليم القراءة الصحيحة منذ القدم، فهو يرشد اللسان إلى النطق السليم دون الحاجة إلى معرفة الكلمة مسبقا أو تخمين موقعها من الإعراب.</p>
-  <h2>لماذا يهم هذا القارئ والمتعلم</h2>
-  <p>حين تظهر الحركات على النص تصبح القراءة الجهرية ممكنة بثقة، ويستطيع المتعلم أن يربط الصورة المكتوبة بالصوت المسموع، فيترسخ في ذهنه شكل الكلمة ومعناها معا.</p>
-  <p>كثير من الدارسين يقرؤون الأخبار والمقالات يوميا، ويتوقفون عند كل كلمة جديدة حائرين بين أكثر من نطق ممكن، فيضيع الوقت ويفتر الحماس قبل أن تكتمل الفائدة.</p>
-  <p>ومع انتشار النصوص الرقمية صار من المفيد أن تتوافر أداة تعيد الحركات إلى أي صفحة يقرأها المتعلم، من الأخبار إلى الموسوعات إلى المقالات الطويلة، بنقرة واحدة.</p>
-  <p>تبقى العربية الفصحى الحديثة لغة الصحافة والكتابة الرسمية، وهي التي يجيد فيها هذا النوع من الأدوات وضع التشكيل على نحو دقيق يخدم القارئ ويعينه على الفهم السريع.</p>
+  <h1>فوائد القراءة اليومية</h1>
+  <p class="lead">القراءة اليومية تحسن الذاكرة وتساعد على النوم. يجلس الأطفال في المكتبة ويقرؤون القصص.</p>
+  <p>يقرأ كثير من الناس في الصباح قبل العمل، ويقرأ آخرون في المساء قبل النوم.</p>
+  <p>ومع مرور الوقت تصبح القراءة جزءا من الحياة اليومية، ويشعر القارئ بالراحة والهدوء.</p>
+  <h2>لماذا نقرأ كل يوم؟</h2>
+  <p>في المكتبة كتب كثيرة عن التاريخ والعلوم والسفر، ويجد كل قارئ ما يناسبه.</p>
 </main>
 </body>
 </html>`;
@@ -102,7 +99,7 @@ const browser = await puppeteer.launch({
         `--disable-extensions-except=${extDir}`,
         `--load-extension=${extDir}`,
         '--lang=ar',
-        '--font-render-hinting=none',
+        '--font-render-hinting=none', ...(process.env.CI ? ['--no-sandbox'] : []),
         '--force-color-profile=srgb',
     ],
 });
@@ -112,7 +109,7 @@ const swTarget = await browser.waitForTarget(
 const sw = await swTarget.worker();
 
 const page = await browser.newPage();
-await page.setViewport({width: 900, height: 1000, deviceScaleFactor: 2});
+await page.setViewport({width: 900, height: 620, deviceScaleFactor: 2});
 await page.goto(url, {waitUntil: 'networkidle0', timeout: 30000});
 
 const markCount = () => page.evaluate((M) =>

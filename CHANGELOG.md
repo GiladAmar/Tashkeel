@@ -1,5 +1,52 @@
 # What's new in Tashkeel
 
+## Version 1.2
+
+**A new, more accurate — and faster — diacritization model.**
+
+- Tashkeel now uses **CATT** (Character-based Arabic Tashkeel Transformer)
+  instead of Shakkala. On a new benchmark of everyday learner sentences, the
+  share of words with a wrong mark drops from 30% to about 13%; on news text
+  (WikiNews) from 38% to about 21%. Common verbs like أُحِبُّ and أَدْرُسُ, which the
+  old model often got wrong, now come out right. Details and the benchmark
+  itself are in `eval/README.md` (`npm run eval`).
+- **Much faster.** The model now runs on ONNX Runtime's WebAssembly engine,
+  with several CPU threads, in a dedicated background page. Measured in Chrome
+  (`dev/bench/README.md`): a short selection takes ~15–25 ms instead of ~0.8 s,
+  and a long news page ~4–7 s instead of ~37 s, depending on the number of CPU
+  cores. The first lines of a page appear within moments of the click.
+- Still entirely on your device and offline. The model inside the extension
+  grows from about 5 MB to about 19 MB, plus the 15 MB WebAssembly engine.
+- New permission: **offscreen**, for that background page (no new access to
+  any website; it shows no install warning). It closes itself after a few
+  idle minutes to free memory.
+- The paste page has a link for rating Tashkeel on the Web Store, like the
+  toolbar icon's right-click menu.
+- Text in Arabic **presentation forms** (often what copying from a PDF
+  gives) now gets marks; it used to be left bare. Joined signs such as ﷲ and ﻻ
+  are written out as letters, so each letter can carry its mark, and vowel
+  marks stored as separate characters no longer split words.
+- Needs Chrome 116 or later (older versions lack parts of the background-page
+  support the new engine uses).
+- The paste page stays responsive while a long text is being processed.
+- Output marks are written in Unicode's canonical order (vowel, then shadda),
+  so copied text compares and searches consistently.
+- **Right tashkeel for text with links and formatting.** A word split by bold,
+  colour or a link (الأطفال with a bold ال) was read as separate words, and a sentence with
+  a link in it as separate sentences. Both are now read whole.
+  With about one link per eight words, wrong words on news sentences drop from
+  30% to 21%, the same as for text without links; with bold letters, from 31% to
+  21%.
+- **Words with one mark are completed.** A short text with the odd mark (رسمياً)
+  was skipped as already done. It now gets its missing marks, and marks the
+  author wrote are always kept.
+- **Text inside web components** is processed; it used to be reported as
+  "no Arabic text". Large decorative first letters are read with their word.
+- **PDF tabs and Chrome's own pages**, where extensions cannot work, now open the
+  paste page. In a PDF, select text and right-click to send it there.
+- **Persian and Urdu pages are recognized** and left alone instead of getting wrong
+  tashkeel. Select the text to add it anyway.
+
 ## Version 1.1
 
 A small maintenance release.

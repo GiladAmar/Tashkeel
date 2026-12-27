@@ -1,6 +1,6 @@
 import {test, describe} from 'node:test';
 import assert from 'node:assert/strict';
-import {hasArabic, isMostlyDiacritized, segmentRange, nodeSegment, collectSegments} from '../content_lib.mjs';
+import {hasArabic, isMostlyDiacritized, foreignLanguage, segmentRange, nodeSegment, collectSegments} from '../content_lib.mjs';
 import {applyWithRegistry} from '../content_runtime.mjs';
 
 // content_runtime's registry hangs off `window`
@@ -10,6 +10,11 @@ describe('hasArabic', () => {
     test('detects Arabic letters', () => {
         assert.ok(hasArabic('سلام'));
         assert.ok(hasArabic('abc سلام xyz'));
+    });
+    test('detects presentation forms (PDF text)', () => {
+        assert.ok(hasArabic('\uFE8D\uFEDF\uFEDC\uFE98\uFE8E\uFE8F'), 'positional glyphs of الكتاب');
+        assert.ok(hasArabic('\uFDF2') && hasArabic('\uFEFB'), 'ligatures');
+        assert.ok(!hasArabic('100 \uFDFC'), 'the rial sign is not a letter');
     });
     test('rejects Latin, digits, and tashkeel-only text', () => {
         assert.ok(!hasArabic('hello 123'));
@@ -21,6 +26,9 @@ describe('hasArabic', () => {
 describe('isMostlyDiacritized', () => {
     test('unvocalised Arabic is not skipped', () => {
         assert.equal(isMostlyDiacritized('وقالت مجلة نيوزويك إن الوضع عادي'), false);
+    });
+    test('marks stored as separate glyphs count as marks', () => {
+        assert.equal(isMostlyDiacritized('ك\uFE77ت\uFE77ب\uFE77'), true);
     });
     test('fully vocalised Arabic is skipped', () => {
         assert.equal(isMostlyDiacritized('وَقَالَتْ مَجَلَّةُ'), true);
@@ -170,5 +178,64 @@ describe('applyWithRegistry', () => {
         t.value = 'user typed over it';
         rollback();
         assert.equal(t.value, 'user typed over it');
+    });
+});
+
+describe('collectSegments gaps (text split over several nodes)', () => {
+    /** Segments for texts whose neighbours relate as `seps` says. */
+    const collect = (texts, seps) => {
+        const nodes = texts.map(textContent => ({textContent}));
+        return collectSegments(nodes, null, (a, b) => seps[nodes.indexOf(b) - 1]);
+    };
+    const gaps = r => r.segments.map(s => s.gap);
+
+    test('by default every node stands alone', () => {
+        const nodes = ['يجلس', 'الأطفال'].map(textContent => ({textContent}));
+        assert.deepEqual(gaps(collectSegments(nodes, null)), [null, null]);
+    });
+    test('pieces of a word, separate words and separate blocks', () => {
+        assert.deepEqual(gaps(collect(['ال', 'أطفال', 'يجلس', 'الأطفال'], ['', ' ', null])), [null, '', ' ', null]);
+    });
+    test('text without Arabic in between becomes part of the gap', () => {
+        assert.deepEqual(gaps(collect(['يجلس', ' ', '(news)', ' ', 'الأطفال'], ['', '', '', ''])), [null, ' (news) ']);
+    });
+    test('a block boundary anywhere in between ends the block', () => {
+        assert.deepEqual(gaps(collect(['يجلس', '12', 'الأطفال'], ['', null])), [null, null]);
+        assert.deepEqual(gaps(collect(['يجلس', '12', 'الأطفال'], [null, ''])), [null, null]);
+    });
+    test('a very long gap is shortened from the front', () => {
+        const [, gap] = gaps(collect(['يجلس', 'x'.repeat(5000) + 'end', 'الأطفال'], ['', '']));
+        assert.ok(gap.length <= 200 && gap.endsWith('end'));
+    });
+    test('a piece of an already marked word is not processed again', () => {
+        const whole = collect(['الْ', 'أَطْفَالُ'], ['']);
+        assert.equal(whole.segments.length, 0);
+        assert.equal(whole.alreadyDotted, 2);
+        // a word marked only in one piece is still to be completed...
+        assert.equal(collect(['الْ', 'أطفال'], ['']).segments.at(-1).text, 'أطفال');
+        // ...unless that is how this extension left it
+        const nodes = ['الْ', 'أطفال'].map(textContent => ({textContent}));
+        assert.equal(collectSegments(nodes, null, () => '', () => true).segments.length, 0);
+    });
+});
+
+describe('text with only the odd mark', () => {
+    test('vowelled words are done; words with one helping mark are not', () => {
+        for (const word of ['مَدْرَسَةٌ', 'فِي', 'الشَّمْسُ', 'مِنْ', 'كِتَابٌ']) assert.equal(isMostlyDiacritized(word), true, word);
+        for (const word of ['رسمياً', 'المحتلّة', 'محمّد', 'القُدس']) assert.equal(isMostlyDiacritized(word), false, word);
+    });
+    test('for text this extension wrote, one mark per word is enough', () => {
+        assert.equal(isMostlyDiacritized('رسمياً', true), true);
+    });
+});
+
+describe('foreignLanguage', () => {
+    test('names a language the model does not know', () => {
+        assert.match(foreignLanguage(['پدر و مادر چند روز پیش به خانه آمدند و گفتند که این کتاب بزرگ است و همه باید پول بدهند']), /Persian/);
+    });
+    test('leaves the real thing alone, foreign names included', () => {
+        assert.equal(foreignLanguage(['يجلس الأطفال في المكتبة الكبيرة كل يوم']), null);
+        assert.equal(foreignLanguage(['استخدم محرك گوگل للبحث عن كتب جديدة في المكتبة الكبيرة كل يوم مع الأطفال']), null);
+        assert.equal(foreignLanguage([]), null);
     });
 });

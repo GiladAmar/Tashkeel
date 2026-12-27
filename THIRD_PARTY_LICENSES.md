@@ -1,21 +1,46 @@
 # Third-party licenses
 
-## Shakkala — Arabic diacritization model
+## CATT — Arabic diacritization model
 
-The Arabic tashkeel model shipped in `model/` (`model.json` + weight shards) is
-derived from the pretrained **Shakkala** model (`version=3`), converted from its
-original Keras format to TensorFlow.js. The input/output dictionaries embedded in
-`arabic_dict.mjs` are likewise derived from Shakkala's `input_vocab_to_int` and
-`output_int_to_vocab` tables.
+The Arabic tashkeel model shipped in `model/catt_eo_int8.onnx` is the **CATT
+encoder-only** model (`best_eo_mlm_ns_epoch_193`), rebuilt from the ONNX
+export in CATT's v2 GitHub release as a fused ONNX graph with int8 weights by
+`scripts/build_onnx_model.py`. The character/class tables
+(`text_encoding.mjs`) re-implement CATT's tokenizer.
 
-- Project: Shakkala — Arabic text vocalization
-- Source: https://github.com/Barqawiz/Shakkala
-- Copyright (c) 2017 Shakkala Project / Ahmad Barqawi
-- License: MIT (covers both the code and the bundled model weights)
-- Citation: "Shakkala, Arabic text vocalization, Barqawi & Zerrouki"
+- Project: CATT — Character-based Arabic Tashkeel Transformer
+- Source: https://github.com/abjadai/catt
+- Paper: "CATT: Character-based Arabic Tashkeel Transformer", arXiv:2407.03236 (2024)
+- License: Apache License 2.0 (the repository moved from CC-BY-NC to Apache 2.0;
+  the released model weights are distributed under it)
+- Modifications: same weights and function, re-expressed with fused ONNX
+  kernels (verified against the released model), then weights dynamically
+  quantized to int8.
 
-The full MIT license text ships next to the model as `model/LICENSE-Shakkala.md`.
-See `docs/SHAKKALA_MODEL.md` for the model's I/O contract and conversion provenance.
+The full Apache 2.0 license text ships next to the model as
+`model/LICENSE-CATT.txt`. See `docs/CATT_MODEL.md` for the model's I/O contract.
+
+## ONNX Runtime Web — inference engine
+
+The model runs on ONNX Runtime's WebAssembly build (`ort/`, from the
+`onnxruntime-web` npm package; the JavaScript API ships unmodified beside
+it as `ort/ort.wasm.min.mjs`).
+
+- Project: ONNX Runtime, https://github.com/microsoft/onnxruntime
+- License: MIT, Copyright (c) Microsoft Corporation. The full text ships as
+  `ort/LICENSE-onnxruntime.txt` (source: `licenses/LICENSE-onnxruntime.txt`).
+
+Versions 1.0–1.2 ran on TensorFlow.js (Apache-2.0), which is no longer
+shipped; it is only a development dependency of the benchmark in `dev/bench/`.
+
+## Shakkala — previous model (no longer shipped)
+
+Versions up to 1.1 shipped the **Shakkala** model (MIT, Copyright (c) 2017
+Shakkala Project / Ahmad Barqawi, https://github.com/Barqawiz/Shakkala). Its
+conversion tooling is kept in `dev/shakkala_build/` for reference, and its
+predictions remain in `eval/predictions/shakkala/` as the accuracy baseline.
+
+Shakkala's license, for the files kept in `dev/shakkala_build/`:
 
 ```
 MIT License
